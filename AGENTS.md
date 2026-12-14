@@ -163,11 +163,19 @@ benchmark without explicit authorization.
 Before reporting implementation complete, execute the
 applicable verification gate:
 
-- uv run ruff format --check .
-- uv run ruff check .
-- uv run mypy
-- uv check
-- uv run pytest -q
+```sh
+uv run --locked --no-sync --offline ruff format --check .
+uv run --locked --no-sync --offline ruff check .
+uv run --locked --no-sync --offline mypy
+uv check --locked --no-sync --offline --ty-version 1.4.0
+uv run --locked --no-sync --offline pytest -q
+```
+
+Provision the environment first with `uv sync --locked`; ty 1.4.0 must already
+be in the uv cache. The gate itself performs no sync and no downloads.
+`--locked` intentionally fails if `uv.lock` is stale. Changes to tool versions,
+including the ty pin, or dependencies require deliberate user authorization.
+`uv check` is experimental in uv 0.13.13.
 
 Both type checks are independently required.
 

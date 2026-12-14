@@ -7,8 +7,8 @@
 | M0a | COMPLETE | User-supplied verification evidence: project-specific junior-coder model override to Amazon Ergo (`openrouter-direct/amazon/ergo-1.0` in `opencode.jsonc`) and verification of the effective agent configuration. |
 | M0b | COMPLETE | User-supplied verification evidence: installation and verification of pytest, Ruff, and mypy as development tools; verification of Python 3.14.7; and successful execution of the initial `model-benchmarks` CLI entry point. |
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
-| M0d | READY FOR GIT CHECKPOINT | MB-M0D-001 independent verification completed with PASS and accepted; final M0d completion depends on the user establishing and verifying the Git checkpoint. |
-| M1 | PENDING | Benchmark schemas and artifact storage. |
+| M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
+| M1 | IN PROGRESS | Benchmark schemas and artifact storage; approved design and task breakdown below. |
 | M2 | PENDING | Direct API adapter with simulated responses. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
@@ -138,7 +138,7 @@ establishing and verifying the Git checkpoint.
 
 ## Task record: MB-M0D-002
 
-- Status: READY FOR VERIFICATION — orchestrator review
+- Status: COMPLETE — accepted by orchestrator; checkpoint `ca21959`.
 - Objective: Documentation-only ledger acceptance update for M0c and the
   independent-verification component of M0d.
 - Agent: junior-coder
@@ -148,10 +148,91 @@ establishing and verifying the Git checkpoint.
 - Changed file: `docs/development-progress.md`
 - Verification: NOT REQUIRED — documentation-only status update.
 
+## M1 planning and task breakdown
+
+- MB-M1A-001 — planner, read-only — APPROVED by the user with amendments.
+  The approved standard-library design covers schemas, serialization, trial
+  integrity and artifact storage, including strict integrity controls,
+  narrowed credential detection, configurable limits and independent
+  verification; see `docs/architecture.md`, “M1 design (approved)”.
+
+| Sub-task | Agent | Status | Scope |
+| --- | --- | --- | --- |
+| M1b-0 (`MB-M1B-000`) | junior-coder | READY FOR VERIFICATION — orchestrator review | Administrative documentation and locked offline gate adoption (this task). |
+| M1b-0R | user | PENDING | User-captured reference configuration snapshots under `docs/reference/`; historical reference material only, not active configuration. |
+| M1b-1 | junior-coder | PENDING | `errors.py`, `jsonio.py`, `schema.py`, and focused tests. |
+| M1b-2 | senior-coder | PENDING | `trial.py` and focused tests. |
+| M1c | senior-coder | PENDING | `storage.py` and focused tests. |
+| M1d | tester | PENDING | Independent verification and permanent independent regression tests. |
+
+## Task record: MB-M1B-000
+
+- Status: READY FOR VERIFICATION — orchestrator review
+- Objective: Administrative documentation updates, approved M1 design record,
+  and adoption of the locked offline development gate.
+- Agent: junior-coder
+- Configured model: `openrouter-direct/amazon/ergo-1.0`
+- Override: none
+- Runtime model: not verified
+- Starting Git state: branch `benchmark-harness-development`, HEAD `ca21959`,
+  clean working tree.
+- Changed files:
+  - `AGENTS.md`
+  - `README.md`
+  - `docs/development-progress.md`
+  - `docs/architecture.md`
+- `uv.lock` SHA-1 before the gate:
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`.
+
+### Verification gate
+
+Single gate run from the project root; all five commands exited 0.
+
+- Command: `uv run --locked --no-sync --offline ruff format --check .`
+  - Exit status: 0
+  - Verbatim output:
+    ```text
+    6 files already formatted
+    ```
+- Command: `uv run --locked --no-sync --offline ruff check .`
+  - Exit status: 0
+  - Verbatim output:
+    ```text
+    All checks passed!
+    ```
+- Command: `uv run --locked --no-sync --offline mypy`
+  - Exit status: 0
+  - Verbatim output:
+    ```text
+    Success: no issues found in 2 source files
+    ```
+- Command: `uv check --locked --no-sync --offline --ty-version 1.4.0`
+  - Exit status: 0
+  - Verbatim output:
+    ```text
+    warning: `uv check` is experimental and may change without warning. Pass `--preview-features check-command` to disable this warning.
+    All checks passed!
+    ```
+- Command: `uv run --locked --no-sync --offline pytest -q`
+  - Exit status: 0
+  - Verbatim output:
+    ```text
+    ...                                                                      [100%]
+    3 passed in 0.00s
+    ```
+
+`uv.lock` SHA-1 after the gate remained
+`d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`.
+
+Final `git status --short`:
+
+```text
+ M AGENTS.md
+ M README.md
+ M docs/architecture.md
+ M docs/development-progress.md
+```
+
 ## Next action
 
-User-controlled Git checkpoint for M0d. The checkpoint should deliberately
-include untracked `AGENTS.md`, `docs/`, `tests/`, `opencode.jsonc`, and
-`uv.lock`, plus modified `.gitignore`, `README.md`, and `pyproject.toml`. Final
-M0d completion depends on the user establishing and verifying this checkpoint.
-The checkpoint is followed by M1.
+Orchestrator review of M1b-0, then the user step M1b-0R, then M1b-1.
