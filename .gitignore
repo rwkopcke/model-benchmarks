@@ -8,3 +8,23 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Generated benchmark artifacts
+/results/
+/workspaces/
+/scratch/
+
+# Credentials and private configuration
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+
+# Local development caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/

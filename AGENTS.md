@@ -1,0 +1,186 @@
+# Model Benchmarks — Project Instructions
+
+## Project objective
+
+Develop a reusable, reproducible benchmark harness for
+evaluating AI coding models in an OpenCode multi-agent
+development architecture.
+
+The principal objective is to identify reliable and
+economical models for routine Python implementation.
+
+Follow the applicable global AGENTS.md instructions.
+
+## Environment
+
+- Python 3.14.7, managed by uv.
+- Use uv for dependency and environment management.
+- Use the Python standard library where practical.
+- Use pytest for automated verification.
+- Use Polars for tabular analysis when needed.
+- Consider DuckDB when persistent analytical queries
+  justify its introduction.
+- Do not introduce dependencies without authorization.
+
+## Benchmark categories
+
+- B1: Standalone numerical code generation.
+- B2: Diagnosis and correction of existing defects.
+- B3: Bounded feature implementation.
+- B4: Correction using standardized failure evidence.
+
+Implement and validate B1 before expanding to B2-B4.
+
+## Approved architectural decisions
+
+The binding architecture is documented in `docs/architecture.md`.
+
+- Use a direct model API adapter first, initially targeting OpenRouter;
+  defer the OpenCode adapter to M9.
+- Give candidates assignment text only, with no host tools or hidden
+  acceptance tests.
+- Treat candidate responses as untrusted and never execute candidate code
+  on the host.
+- Use Colima and Docker CLI for approved isolation, with no host
+  home-directory or repository mounts. Containers receive only necessary
+  candidate artifacts and test inputs; expected answers never enter them.
+- Require `ValueError` for invalid B1 inputs and `OverflowError` for
+  numerical overflow.
+- Permit at most two standardized correction rounds.
+- Use the Python standard library for runtime dependencies initially.
+
+## Experimental independence
+
+- Use identical requirements and acceptance criteria
+  for competing models within each benchmark.
+- Freeze benchmark assignments and acceptance tests
+  before conducting comparative trials.
+- Do not permit candidate models to modify their
+  independent acceptance tests.
+- Do not expose hidden acceptance tests to candidates.
+- Keep model-generated tests separate from independent
+  acceptance tests.
+- Use fresh sessions for independent trials.
+- Record correction rounds separately from initial
+  attempts.
+- Do not change scoring rules after observing results
+  without versioning the revised benchmark.
+
+## Numerical verification
+
+Derive expected results independently of candidate code.
+
+Include relevant normal cases, boundary conditions,
+invalid inputs, numerical stability, precision,
+overflow, underflow, and cancellation.
+
+Specify tolerances explicitly.
+
+Do not use absolute tolerances that conceal errors
+in very small nonzero results.
+
+## Execution safety
+
+Treat model-generated code as untrusted.
+
+Never execute untrusted candidate-generated code directly on the host.
+Execute candidate code only within the approved restricted execution environment
+after M4 safety acceptance.
+
+A temporary directory, Git worktree, or Python virtual
+environment alone is not a security sandbox.
+
+Candidate execution must not expose host credentials,
+personal files, unrelated repositories, or production
+configuration.
+
+Define execution timeouts, resource limits, filesystem
+restrictions, and network restrictions.
+
+Do not install sandbox software or modify system security
+settings without user authorization.
+
+## Evidence and result integrity
+
+Record, when available:
+
+- Unique run identifier.
+- Benchmark identifier and revision.
+- Agent and configured model.
+- Actual runtime model, if verified.
+- Provider and model settings.
+- Exact assignment.
+- Raw model response.
+- Generated implementation.
+- Independent test output.
+- Passed, failed, and unexecuted test counts.
+- Elapsed wall-clock time.
+- Token consumption.
+- Actual or estimated API cost.
+- Correction attempts and human interventions.
+
+Never fabricate execution evidence.
+
+Unavailable measurements must be represented explicitly
+as unavailable, not zero.
+
+Distinguish estimated costs from actual billed costs.
+
+Do not infer model quality from unexecuted tests.
+
+## Scoring and comparison
+
+Report correctness, efficiency, and economics separately.
+
+Do not allow speed or low cost to compensate for a
+blocking correctness or safety failure.
+
+Distinguish first-attempt success from eventual success
+after correction.
+
+Use repeated trials when assessing reliability.
+
+Do not compare results across incompatible benchmark
+revisions without explicitly identifying the differences.
+
+## Project organization
+
+- src/model_benchmarks/: harness implementation.
+- benchmarks/: versioned assignments and fixtures.
+- tests/: tests of the harness itself.
+- results/: generated benchmark artifacts, excluded from Git.
+- docs/: design documentation and development ledger.
+
+Keep the benchmark project independent of the production
+compound-interest application.
+
+Do not modify production applications, global agent
+definitions, or provider configurations as part of a
+benchmark without explicit authorization.
+
+## Development verification
+
+Before reporting implementation complete, execute the
+applicable verification gate:
+
+- uv run ruff format --check .
+- uv run ruff check .
+- uv run mypy
+- uv check
+- uv run pytest -q
+
+Both type checks are independently required.
+
+Report exact commands and actual results.
+
+Read-only planning and inspection do not require the
+implementation verification gate.
+
+## Development ledger
+
+Maintain docs/development-progress.md in accordance
+with the global agent instructions.
+
+Only authorized coding agents may update the ledger.
+
+The orchestrator retains final acceptance authority.
