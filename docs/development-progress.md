@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final Git checkpoint pending (user). |
-| M2 | PENDING | Direct API adapter with simulated responses. |
+| M2 | IN PROGRESS | Approved design; M2b-0 READY FOR VERIFICATION. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1237,5 +1237,103 @@ All five required commands ran from the project root and exited 0:
 
 ## Next action
 
-The user establishes the final M1 Git checkpoint. M2 (Direct API adapter with
-simulated responses) awaits authorization; no M2 implementation is authorized.
+Orchestrator review of M2b-0 (MB-M2B-000); then M2b-1a awaits separate user
+authorization. No M2 implementation or live validation is authorized by this
+documentation task.
+
+## M2 planning and decisions
+
+- Baseline: final M1 checkpoint `01a47ff` on
+  `benchmark-harness-development`, supplied by orchestrator. M1 is accepted
+  with 671 tests passed; this task does not rerun them. Historical M1
+  checkpoint-pending entries above are retained, not rewritten.
+- **MB-M2A-001:** planner, configured
+  `anthropic-direct/claude-opus-5-5`; override none; runtime model not verified.
+  Read-only planning; reviewed by orchestrator.
+- **MB-M2C-000:** same planner session/model/override/runtime status; public
+  documentation research only, retrieved 2026-12-15. LIVE items remain open.
+  Orchestrator spot-checked U3, U14 and U15 on 2026-12-15, confirming shared
+  reasoning/output budget, completion including reasoning, effort/max_tokens
+  “not both”, cost “in credits”, and deprecated usage.include. This task did
+  not repeat that research or use the network.
+- User approved revised D1–D10, A1–A8 and N1–N19 with amendments. Binding
+  precedence and decisions: `docs/architecture.md`, “M2 design (approved)”.
+  Provider contract/source provenance/LIVE limitations:
+  `docs/providers/openrouter.md`. A3 research prerequisite is satisfied;
+  privacy-page confirmation and other LIVE questions are not declared resolved.
+- Latest amendments govern: serialized rather than raw-only size guarantees;
+  requested/reported/verified separation; deterministic injected clocks/ids;
+  bounded outstanding/abandoned DNS workers (numeric bound not yet approved);
+  target rather than hard return deadline; preserve all M1 guarantees with
+  only the future opt-in Decimal parser extension. No M1 schema change or
+  bootstrap API is authorized.
+
+### M2 task status
+
+| Task | Agent | Status | Scope / dependency |
+| --- | --- | --- | --- |
+| M2b-0 (`MB-M2B-000`) | senior-coder | READY FOR VERIFICATION | Approved architecture/provider/ledger documentation; pending orchestrator review. |
+| M2b-1a | senior-coder | PENDING | Opt-in exact Decimal parser; accepted M2b-0 and user authorization required. |
+| M2b-1b | junior-coder | PENDING | Common adapter, exchange records, simulation; depends on M2b-1a. |
+| M2b-2 | senior-coder | PENDING | Credentials, HTTPS, network guard/loopback tests; depends on M2b-1b and certificate/worker-bound decisions. |
+| M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
+| M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
+| M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
+
+## Task record: MB-M2B-000
+
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Status: **READY FOR VERIFICATION — pending orchestrator review**. No M2
+  acceptance or COMPLETE status is authorized by this record.
+- Scope: documentation only. Changed files:
+  `docs/architecture.md`, new `docs/providers/openrouter.md`, and
+  `docs/development-progress.md`. No tests added/changed or code implemented.
+- Starting state: `git status --short` exited 0 with no output (clean);
+  `.git/HEAD` read confirmed `benchmark-harness-development`. HEAD `01a47ff`
+  is orchestrator-supplied, not independently queried by this task.
+- Deliverables: decision register D1–D10/A1–A8/N1–N19, precedence,
+  module/contracts/evidence/transport/testing design, task scopes and measurable
+  acceptance criteria, provider field allowlist/prohibitions/classification,
+  source provenance, deferred decisions and LIVE/open-item lists.
+- Functional gate: **NOT RUN (documentation only, by instruction)**. All five
+  locked format/lint/mypy/uv-check/pytest commands were intentionally unrun.
+  Baseline 671 passed and lock SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5` are prior accepted evidence,
+  not newly measured here.
+- Documentation checks before recording these results (each exit 0):
+  - `git diff --check`: no output.
+  - `git diff --stat`:
+    ```text
+     docs/architecture.md         | 353 ++++++++++++++++++++++++++++++++++++++++++-
+     docs/development-progress.md |  81 +++++++++-
+     2 files changed, 430 insertions(+), 4 deletions(-)
+    ```
+    Git's tracked diff excludes the new, untracked provider reference.
+  - `git status --short`:
+    ```text
+     M docs/architecture.md
+     M docs/development-progress.md
+    ?? docs/providers/
+    ```
+    The new directory contains only this task's `openrouter.md`.
+  - `wc -l docs/architecture.md docs/providers/openrouter.md docs/development-progress.md`:
+    ```text
+         616 docs/architecture.md
+         442 docs/providers/openrouter.md
+        1316 docs/development-progress.md
+        2374 total
+    ```
+    These are pre-result-entry counts; final checks/counts are reported to the
+    orchestrator after this append. No functional verification was performed.
+- Remaining items: orchestrator review; numeric A7 worker bound to be proposed
+  in M2b-2 and approved by orchestrator/user; certificate-production decision
+  before M2b-2; unread privacy pages and LIVE provider behavior before M2e;
+  separate M2e model/budget/output authorization. Detailed deferred M5–M8
+  policies remain in the architecture. No undocumented provider guarantees are
+  inferred from simulations or research.
+- No network/web/API access, credentials, candidate execution, installs,
+  downloads, dependency changes, commits, push/merge or branch changes. No
+  files outside the three authorized documentation paths were edited.
+- Approved next action: orchestrator reviews M2b-0; M2b-1a then awaits user
+  authorization, not automatic implementation.

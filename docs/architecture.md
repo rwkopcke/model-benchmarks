@@ -257,9 +257,360 @@ serialization remains the primary responsibility of the future API adapter.
 ### Deferred questions
 
 - Runtime-model verification evidence and raw-response header/credential
-  stripping: M2.
+  stripping: resolved by M2 design below; initial provenance stays UNAVAILABLE,
+  with provider reports retained separately and no M1 bootstrap/schema change.
 - Hidden-asset manifest format: M3.
 - Timeout classification and corrections after policy violations: M5/M6.
 - Whether OpenRouter usage cost is billed cost: M6; record it as `REPORTED`
   until confirmed.
 - Benchmark freeze record: M8.
+
+## M2 design (approved)
+
+### Scope, authority and non-goals
+
+M2 adds a provider-neutral adapter contract, deterministic simulations, inert
+exchange evidence, credential handling and a standard-library HTTPS transport,
+initially for non-streaming OpenRouter requests. This section is an approved
+design, not evidence of implementation. M2b-0 changes documentation only.
+No candidate code runs; no live request, credential access, installation,
+dependency change, controller, sandbox, scoring or other adapter is authorized.
+
+Decision precedence is: user-revised M2a D1–D10 and A1–A3; then M2c-0
+N1–N19; then external-review A4–A8 and subsequent N clarifications. The latest
+layer governs conflicts. IDs below are M2-local, not the M1 decision IDs.
+Provider facts are **per planner M2c-0 research, retrieved 2026-12-15**, not
+re-verified here. See [OpenRouter provider reference v1](providers/openrouter.md)
+for provenance, documented facts versus local policy, full field contracts,
+fixture cases and LIVE uncertainties. A3 is satisfied by that research; LIVE
+items remain open. The orchestrator spot-checked U3, U14 and U15 on 2026-12-15.
+
+### Decision register
+
+Each row is binding subject to the precedence above; details follow below and
+in the provider reference.
+
+| ID | Approved decision |
+| --- | --- |
+| D1 | Exactly the frozen assignment text in one user message; no system prompt, agent instructions, repository context, tools, hidden tests or expected answers. |
+| D2 | One versioned exchange artifact per request, linked by `Attempt.raw_response` or `failure.evidence_sha256`; distinguish request, received bytes and normalization. Fidelity is EXACT/REDACTED/TRUNCATED/WITHHELD/ABSENT; Base64 is allowed; hashes cover retained bytes, never a claimed unchanged original after transformation. Prefer withholding credential-bearing bodies (N16 requires it). |
+| D3 | No M1 schema change. Keep requested configuration, reported model, reported inference provider and generation id separate; provider reports are not independently verified identity; `runtime_model` stays UNAVAILABLE without sufficient independent verification. |
+| D4 | Non-streaming; at most one HTTP request per invocation; no automatic client retries. Provider-side routing/failover is distinct from client retry. |
+| D5 | Compare exact id / documented equivalent alias or version / different or unfamiliar / missing (A6 names these exact/recognized_alias/mismatch/unavailable). Preserve mismatches and flag unresolved comparability; not automatically a transport failure. Eligibility is M5–M8. |
+| D6 | Treat `usage.cost` as reported USD subject to confirming semantics; parse original JSON numeric text directly to Decimal. Reported, estimated, unavailable and independently reconciled are distinct; reconciliation is M6. |
+| D7 | Record completed, empty, output-limited, filtered, refusal and infrastructure outcomes separately. Correction consumption is M5/M6; model-specific output limits are allowed but frozen before each experiment. |
+| D8 | Request 1 MiB, successful body 4 MiB, error body 64 KiB; connect 10 s, inactivity 300 s, overall target 600 s; output ≤32768; M1 limits unchanged. Cap blocking timeouts by remaining time; account for DNS/TLS/headers/slow-drip; no unenforceable hard-bound claim. A5/N14 refine this. |
+| D9 | Support provider selection/fallback/data-collection/ZDR controls, never alternative-model fallback; preserve reported provider. Formal routing/privacy policy freezes by M8. |
+| D10 | No live validation now. Separately authorized M2e: ≤3 sequential requests, stop after first fully successful exchange; limited credit is a safeguard, not a guaranteed ceiling. |
+| A1 | Ephemeral credentials outside ModelConfiguration: redacted repr, no ordinary serialization, safe no-follow fd access with ownership/permissions/size checks and sanitized exceptions. Validate destination/request first; no undocumented key-format dependency. Scan bytes, decoded values, headers, normalization and diagnostics for the known secret; M1 patterns are defence in depth. |
+| A2 | Explicit request allowlist; reject unknown/prohibited parameters before network use. Never blindly forward `ModelConfiguration.parameters`; tools/plugins/search/model fallback and other unauthorized capabilities are prohibited. |
+| A3 | Resolve the provider contract before documentation/implementation: satisfied by M2c-0 research; outstanding LIVE checks are not claimed satisfied. |
+| A4 | Inject clocks, ids and transport dependencies where appropriate. Simulations require no live provider, real credentials, unpredictable timing or external network; label simulated timing separately from real request measurements. |
+| A5 | Enforce actual serialized UTF-8 sizes including escaping/envelope/Base64: request 1 MiB, success body 4 MiB, error body 64 KiB, answer copy 1 MiB, full record ≤M1 16 MiB. Explicit fidelity/hashes; no extra full reasoning copy; truncated answer never becomes complete candidate material. Supersedes raw-size-only interpretations of D8/N8. |
+| A6 | Separate requested settings/identity, provider-reported settings/model/provider and independently verified evidence. Preserve safe generation id; exact/recognized_alias/mismatch/unavailable comparisons never silently discard/relabel mismatches. Clarifies D3/D5. |
+| A7 | DNS may outlive the deadline; bound outstanding/abandoned workers across requests and fail explicitly on exhaustion, never unbounded creation. Python cannot forcibly kill blocked DNS threads. Numeric bound: to be proposed in M2b-2 and approved by the orchestrator/user. |
+| A8 | Preserve immutable validated M1 records, strict JSON, fingerprints, append-only history, write-once storage, safe diagnostics, terminal restrictions, unavailable measurements and limits. Only anticipated M1 extension: N7 opt-in Decimal parser in M2b-1a, not M2b-0; existing defaults/schema/regressions unchanged. |
+| N1 | D1/D4 plus `max_completion_tokens` as sole wire output field; reject `max_tokens`, `max_output_tokens`, top-level `reasoning_effort`, `include_reasoning` and `reasoning.enabled`. |
+| N2 | Explicit frozen `output_token_limit`: exact integer, not bool, 16–32768 inclusive; translate to `max_completion_tokens`. |
+| N3 | Default `provider.require_parameters=true`, `data_collection="deny"`, `zdr=true`, never silently relaxed. Account/request settings combine; ZDR/private-endpoint caveats and unspecified workspace overrides remain. Logging/data-collection pages were fetched, not read: confirmation required before M2e. |
+| N4 | Frozen approved-model allowlist plus `^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$`; no `:` or `~`; maintained router denylist and initial variant exclusions in provider reference. |
+| N5 | Send `X-OpenRouter-Metadata: enabled`; retain approved credential-safe metadata only. |
+| N6 | Conservative safe transport credential validation, not provider key-format enforcement: M2c-0 proposal 20–4096 printable ASCII token68 bytes, no whitespace/CR/LF, strip one trailing file newline. Non-`sk-or-v1-` prefix at most a finding; never serialize credentials/Authorization values. |
+| N7 | Separate M2b-1a: keyword-only opt-in Decimal loading (e.g. `parse_float_decimal=False`), default unchanged, no float intermediate. Reject numeric tokens >160 chars/non-finite values, then `ensure_decimal_bounds`; duplicate/depth/UTF-8/size guards remain. |
+| N8 | Versioned request/response exchange record; Authorization excluded; Base64 body evidence where safe; explicit transformation/fidelity; no duplicate reasoning. A5 governs actual serialized limits. |
+| N9 | Bad/missing optional accounting → UNAVAILABLE plus finding, not lost usable answer. Preserve valid counts even above requested limit (302 versus 300 documented); integers not bool, 0–10^9; invalid cached/input or reasoning/output subset unavailable, total mismatch finding only. |
+| N10 | `TokenUsage.output=completion_tokens` including reasoning; reasoning is output subset, cached is input subset; no double counting. |
+| N11 | Reported USD cost is REPORTED, not reconciled billed cost. BYOK unsupported: `is_byok:true` → actual UNAVAILABLE + COST_EXCLUDES_UPSTREAM; incomplete cost unavailable, reported zero remains REPORTED 0. Estimated stays unavailable without frozen pricing reference. |
+| N12 | Genuinely indeterminate outcomes explicitly INDETERMINATE, not forced success/candidate failure. |
+| N13 | Distinguish answers/tools/refusals/filtering/protocol/infrastructure. HTTP 403 alone is not refusal; only known structured `error.metadata.error_type` values (e.g. refusal/content_policy_violation), never message text. |
+| N14 | As amended: connect 10 s, inactivity 300 s, overall 600 s TARGET, watchdog grace 2 s; remaining-time caps/watchdog where practical, A7 DNS bounds, real-socket loopback tests in M2b-2. Supersedes M2c-0 “600 s + 2 s guarantee”: not a hard return bound. |
+| N15 | Autouse external-network guard for ordinary/simulated tests; only explicitly authorized isolated loopback HTTPS with synthetic certificates/keys. Proposed transport host/port/CA injection, no OpenRouter endpoint override; certificate production remains OPEN before M2b-2 (stdlib cannot generate certificates). |
+| N16 | Known credential in response: withhold entire body, fidelity WITHHELD, SECRET_EXPOSURE, answer null; scan raw/decoded escaped values, permitted headers, records/diagnostics. Never leak through exception/cause/context. Supersedes D2's preference with a requirement. |
+| N17 | Either reasoning effort (max/xhigh/high/medium/low/minimal/none) or max_tokens integer ≥1 and <output limit, never both; exclude=false, settings frozen. Text not guaranteed; unsupported effort may map silently, mandatory-reasoning models may return 400 on none. Mutual-exclusion rejection is local policy, not claimed server behavior. |
+| N18 | Header allowlist in provider reference; value ≤256 bytes, ≤32 entries, secret-scanned; never retain Location. |
+| N19 | Omit optional HTTP-Referer, X-OpenRouter-Title and X-OpenRouter-Categories attribution headers. |
+
+### Modules and dependency direction
+
+M1 remains `errors → jsonio → schema → trial → storage`. New modules under
+`src/model_benchmarks/` use stdlib only:
+
+| Module | Responsibility and dependencies |
+| --- | --- |
+| `adapter.py` | Provider-neutral `ModelAdapter` Protocol, request/result dataclasses and enums; errors, jsonio, schema. |
+| `exchange.py` | Versioned exchange builder/validator, using the common contract and M1 serialization/schema, never trial/storage. |
+| `simulation.py` | `SimulatedAdapter` and `ScriptedTransport`; common adapter/transport contracts. |
+| `credentials.py` | Ephemeral safe credential access; errors only. |
+| `transport.py` | Restricted HTTPS; errors and jsonio only. |
+| `openrouter.py` | adapter, exchange, transport, credentials, jsonio, schema. |
+
+No adapter module imports trial or storage; M5 owns publication. No registries
+or reflection. Future oMLX, LM Studio, Ollama, other cloud and M9 OpenCode
+adapters implement the same Protocol with explicit capabilities; local servers
+need loopback-only allowlists. None is implemented in M2.
+
+### Adapter contract and runtime identity
+
+Names are indicative, finalized in M2b-1b. `ModelRequest` holds prompt bytes
+and SHA-256, assignment/benchmark fingerprints, `ModelConfiguration` and its
+fingerprint, with initial `runtime_model` UNAVAILABLE. `ModelAdapter` exposes
+`adapter_id`, `validate_configuration()` (raises before network use) and
+`invoke(request) -> AdapterResult`. Inject transport, monotonic and wall clocks,
+identifier generator and credential provider.
+
+`AdapterResult` contains either normalized response or failure, identity
+observation, `TokenUsage`, `CostRecord`, elapsed `Measurement`, UTC `started_at`
+and `finished_at`, exchange-record bytes, and a helper for
+`Attempt.runtime_model`. Real elapsed time is MEASURED monotonic nanoseconds;
+simulation timing is explicitly simulated, not evidence of API performance.
+The helper returns UNAVAILABLE with a reason referencing the exchange record.
+
+Provider-reported identity is not independently verified runtime identity.
+Keep requested settings/model, reported settings/model/provider/generation id,
+and independent verification distinct. `EvidenceStatus` remains VERIFIED or
+UNAVAILABLE; no REPORTED status is added. Preserve mismatches for comparison
+review rather than relabeling/discarding answers. A frozen alias-equivalence
+map is empty by default; no runtime lookup. This resolves the M1 initial
+snapshot question without a bootstrap API: initial provenance is unavailable;
+safe provider reports live in exchange evidence, not verified `ObservedText`.
+
+### Exchange record, fidelity and publication
+
+One compact canonical M1-jsonio JSON artifact per request, schema
+`model_benchmarks.exchange/1`, with these groups:
+
+| Group | Contents |
+| --- | --- |
+| envelope | Injected `exchange_id`, adapter id. |
+| requested | model, output_token_limit, parameters, routing; not reported facts. |
+| request | body_b64, SHA-256 of decoded body, non-secret headers/names (no Authorization value), fingerprint. |
+| response | status or null, N18 headers, fidelity, body_b64 or null, retained_len, hash of retained bytes, received_len ≥ retained_len. |
+| normalized | classification, answer or null, answer_sha256/answer_len/answer_complete, reasoning_present/reasoning_len, finish_reason/native_finish_reason. |
+| identity | reported_model, reported_provider, generation_id, exact/recognized_alias/mismatch/unavailable match, comparability_unresolved. |
+| usage/cost | M1 TokenUsage JSON; M1 CostRecord JSON plus cost_basis. |
+| timing | elapsed_ns (real MEASURED or explicitly simulated), phase timestamps. |
+| failure | null or category/http_status/error_type/limit_source/safe-pattern provider_code/retry_after/charge_status. |
+| findings | Closed enum codes, at most 64. |
+
+Outgoing request evidence, received evidence and normalized data are distinct.
+EXACT, REDACTED, TRUNCATED, WITHHELD and ABSENT describe retained fidelity,
+not an unmodified original after transformation; hashes identify retained bytes.
+Provider error text, `flagged_input` and similar text live only inside body_b64.
+Reasoning fields record presence/length, never extra complete reasoning copies.
+Known credential exposure requires whole-body withholding and null answer.
+
+Answer copy ≤1 MiB UTF-8; otherwise null + ANSWER_TOO_LARGE. A truncated answer
+is never marked complete or silently used as the full candidate answer. Complete
+candidate material may only be extracted from safely retained complete response
+evidence. Check actual serialized UTF-8 sizes, escaping, Base64 and envelope.
+Worst-case budget: response Base64 5,592,408 + request Base64 1,398,104 +
+answer JSON escaping 6,291,456 + other fields ≤131,072 + slack ≤8,192 =
+≤13,421,232 <16,777,216 bytes; actual serialization must still pass the limit.
+
+The adapter returns bytes, not storage mutations. M5 publishes with
+`put_artifact` before any terminal snapshot: prompt artifact → `start_attempt`;
+exchange artifact → `record_response.raw_response` or harness-error failure
+evidence. Artifact kinds must use accepted M1 `ArtifactKind` values, not a new
+M1 schema member. The binding M1 rule from `docs/storage/README.md` is:
+
+> Once the validated latest snapshot is terminal (`PASSED`, `FAILED` or `ABORTED`),
+> `put_artifact` refuses distinct new content with `TransitionError` **before any
+> write**, leaving files and directory mtimes unchanged. Verified reuse of an
+> existing blob remains available, including at capacity, without rewriting it or
+> changing its inode/mtime. Reuse still checks its content hash and size; tampering
+> raises `IntegrityError` without repair. `read_artifact`, read-only `verify_trial`
+> and identical snapshot/creation retries remain available. New successors and
+> recovery remain prohibited. Store **all evidence before publishing the terminal
+> snapshot**: append checks every reference in the proposed trial, including
+> evidence retained from prior attempts.
+
+Full validated history is required on every `put_artifact`, including reuse.
+Partial pre-RESPONSE_RECORDED bytes belong in failure evidence, not raw_response.
+
+### Decimal accounting and token measurements
+
+N7 extends `loads_strict` opt-in only; existing defaults and schema round trips
+remain unchanged. Parse original fractional/exponent numeric text directly to
+Decimal, never via `_parse_float`'s binary float result. Reject tokens >160
+characters and non-finite values, apply `ensure_decimal_bounds`, retain strict
+duplicate/depth/UTF-8/size checks, and use M1 `encode_decimal` for money output.
+Default integer JSON behavior remains unchanged. M2b-1a tests exact fractional,
+exponent, zero and integer cases plus limits and malformed input.
+
+Reported cost is not reconciled billed cost. M2 treats valid provider cost as
+REPORTED USD subject to LIVE denomination/semantics confirmation; incomplete
+cost is UNAVAILABLE, not zero. Reported zero is REPORTED 0. BYOK is unsupported
+and marks actual UNAVAILABLE with COST_EXCLUDES_UPSTREAM. Estimated cost stays
+UNAVAILABLE until a frozen pricing reference exists; reconciliation is M6.
+`MeasurementStatus` remains MEASURED/REPORTED/ESTIMATED/UNAVAILABLE.
+
+Token counts are reported integers (not bool) 0–10^9, preserved even when above
+the requested output limit, with a finding. Output includes reasoning; cached
+is input subset, reasoning output subset. Bad subsets become unavailable with
+findings; total mismatch is finding only. Missing/bad optional accounting does
+not invalidate usable answers; no double counting or invented zero.
+
+### Classification and M1 mapping
+
+Provider reference specifies the ordered 200 rules and HTTP mappings. Closed
+StrEnums distinguish ordinary/empty/output-limited/filtered/refused/tool answers,
+INDETERMINATE, provider/protocol errors, and local infrastructure categories.
+Use structured known metadata, never error-message text; 403 alone is not refusal.
+On 200: strict JSON failure, top-level error, invalid choices, or finish/choice
+error are infrastructure failures; validate message types before tools, refusal,
+filter, length, empty, stop and finally indeterminate precedence.
+
+Every infrastructure failure → `record_harness_error` → attempt HARNESS_ERROR →
+trial ABORTED, `TrialOutcome.INFRASTRUCTURE_FAILURE`; rerun as a new trial per
+M1 D5, without consuming candidate corrections. Response classifications →
+`record_response` → RESPONSE_RECORDED; M5 action (including `record_no_code`)
+and correction consumption for these responses remain deferred. Record charge
+status NOT_SENT/UNKNOWN/REPORTED and halt advice; neither silently drives M5.
+
+### Limits, credentials and transport
+
+Request validation order is configuration → model guard → body build/serialized
+size check → credential load → connect. Credentials are ephemeral, no-follow
+fd-checked for regular file/ownership/permissions/size, redacted in repr,
+non-pickleable/non-serializable, and never retained as Authorization values.
+Known-secret scans include raw and decoded escaped text, retained headers,
+normalized records, diagnostics, repr and exception chains; M1
+`has_credential_value_pattern` is additional defence, not a substitute.
+
+Use `http.client`, not urllib (proxy environment/macOS `_scproxy` discovery and
+redirect following are unwanted). Fixed OpenRouter HTTPS host/path/443; no
+production endpoint override. Minimal HTTP/1.1, one request per connection,
+Connection close, identity encoding, Content-Length or chunked, no redirects.
+
+| Phase/resource | Approved bound/behavior |
+| --- | --- |
+| DNS | getaddrinfo worker, join ≤min(10 s, remaining); outstanding and abandoned workers bounded across requests (A7); exhaustion DNS_WORKERS_EXHAUSTED. |
+| TCP/TLS | Resolved IP connect ≤min(10 s, remaining); TLS timeout capped by remaining deadline. Default SSL context, hostname checking, CERT_REQUIRED, TLS ≥1.2, server_hostname set. Optional regular-file CA bundle; finding for SSL_CERT_FILE/SSL_CERT_DIR; never disable verification. |
+| Write | ≤min(60 s, remaining); serialized request body ≤1 MiB. |
+| Status/headers | http.client limits: 65,536 bytes/line, 100 headers; remaining-time caps where practical, slow-drip bounded only by watchdog target. |
+| Body | Success ≤4 MiB, error ≤64 KiB; oversize Content-Length refused unread; chunked counted through cap+1; reads ≤min(300 s, remaining). Incomplete → INCOMPLETE_BODY with TRUNCATED evidence. |
+| Format | application/json required; non-identity Content-Encoding → UNSUPPORTED_ENCODING. |
+| Overall | Target 600 s, watchdog shuts down raw socket with SHUT_RDWR; main thread maps deadline to DEADLINE_EXCEEDED; shutdown grace 2 s, not a guarantee. |
+| Evidence | Answer copy ≤1 MiB UTF-8; full serialized record ≤16 MiB; all existing M1 limits unchanged. |
+
+The deadline watchdog does not guarantee a hard return deadline. DNS workers
+cannot be killed by Python; A7 bounds residual workers rather than promising
+termination. Cross-thread SSL socket shutdown safety/effectiveness must be
+demonstrated by real-socket loopback tests, including DNS/connect/TLS/header/body
+stalls and slow-drip. The numeric worker bound is not approved: to be proposed
+in M2b-2 and approved by the orchestrator/user.
+
+### Testing strategy
+
+Two layers: `SimulatedAdapter` exercises callers above the contract;
+`ScriptedTransport` drives raw HTTP fixtures through the real OpenRouter
+adapter. Version-controlled deterministic `tests/fixtures/openrouter/` fixtures
+use a synthetic credential. Injected clocks/ids produce byte-identical records;
+simulation durations are not live measurements. F01–F38 plus DNS exhaustion and
+real-socket deadline tests are specified in the provider reference.
+
+An autouse guard forbids external network for ordinary/simulated tests. It does
+not cover subprocesses or C-level calls; do not describe it as complete process
+isolation. Separately authorized isolated loopback HTTPS tests use synthetic
+certificates/keys, never real credentials. Proposed M2b-2 resolution: transport
+constructed with explicit host/port/CA trust configuration for loopback tests,
+while OpenRouter hard-codes production endpoint and exposes no override.
+Certificate production is OPEN: stdlib cannot generate certificates; choose
+committed static synthetic fixtures or a system tool before M2b-2; no downloads.
+
+### Implementation sequence and per-task acceptance
+
+This records future scopes, not permission to begin them. Every implementation
+task must pass the five-command locked gate below, preserve all 671 existing
+tests unchanged and passing, retain `dependencies = []`, leave `uv.lock`
+unchanged (baseline SHA-1 `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`),
+and make no external network access in tests (only authorized loopback exception).
+
+```sh
+uv run --locked --no-sync --offline ruff format --check .
+uv run --locked --no-sync --offline ruff check .
+uv run --locked --no-sync --offline mypy
+uv check --locked --no-sync --offline --ty-version 1.4.0
+uv run --locked --no-sync --offline pytest -q
+```
+
+- **M2b-0 / MB-M2B-000 — senior-coder.** Depends on M2a approval/M2c-0
+  research/external amendments and M1 checkpoint `01a47ff`. Authorized files:
+  `docs/architecture.md`, new `docs/providers/openrouter.md`, and
+  `docs/development-progress.md` only. Deliver approved decisions, provider
+  contract and ledger. Acceptance: orchestrator review; documentation checks
+  only, no functional gate. Non-goals: all implementation/live use. Blocker:
+  none to documentation; open decisions explicitly retained.
+- **M2b-1a — senior-coder.** Depends on accepted M2b-0 and separate user
+  authorization. Files: `src/model_benchmarks/jsonio.py` and a new test file.
+  Deliver N7 opt-in keyword flag with default behavior byte-for-byte unchanged;
+  existing jsonio tests unmodified. Acceptance: exact
+  `0.000123456789012345678`, `1.4e-4`, `0`, integers; 160-character token
+  boundary, non-finite rejection and `ensure_decimal_bounds`; duplicate-key,
+  depth/UTF-8/size checks with flag on; common gate/baseline constraints.
+  Non-goals: adapters/schema changes. Blocker: authorization.
+- **M2b-1b — junior-coder.** Depends on M2b-1a. Files:
+  `src/model_benchmarks/{adapter,exchange,simulation}.py` plus tests. Deliver
+  common contract, closed enums, exchange builder/validator and simulations.
+  Acceptance: maximal actually serialized A5 record ≤16 MiB, fidelity/hash
+  invariants, truncated answers never complete, injected clocks/ids give
+  byte-identical output, simulated timing labeled, no trial/storage imports;
+  tmp-path TrialStore integration publishes evidence before terminal snapshot
+  with no unreferenced-artifact findings; common gate/baseline constraints.
+  Non-goals: transport/provider/live execution. Blocker: dependency acceptance.
+- **M2b-2 — senior-coder.** Depends on common contracts/accepted M2b-1b.
+  Files: `src/model_benchmarks/{credentials,transport}.py`,
+  `tests/conftest.py` autouse guard, plus tests/loopback fixtures. Deliver A1/N6
+  credentials and restricted HTTPS. Acceptance: fd checks, redacted repr/no
+  pickling, no credential read before validation, TLS settings, no redirect or
+  retained Location, proxy environment ignored, all limits, bounded DNS workers
+  with explicit exhaustion, real-loopback watchdog tests, target-not-hard-bound
+  documentation, synthetic-secret scans across records/repr/exceptions including
+  `__cause__`/`__context__`; common gate/baseline constraints. Non-goals:
+  provider parsing/live calls. Blockers: certificate-production decision and
+  orchestrator/user approval of proposed numeric DNS-worker bound.
+- **M2c — senior-coder.** Depends on M2b-1a/1b/2. Files:
+  `src/model_benchmarks/openrouter.py`, `tests/fixtures/openrouter/*`, plus
+  tests. Deliver allowlisted OpenRouter adapter. Acceptance: parameter/model
+  guards, ordered precedence/status mapping, N9/N10 tokens, N7/N11 cost,
+  A6/D5 identity, N16 withholding, F01–F38 plus additions; common gate/baseline
+  constraints. Non-goals: controller/reconciliation/live requests. Blocker:
+  dependencies and authorization, not unresolved LIVE facts represented honestly.
+- **M2d — tester.** Depends on implementation acceptance for independent
+  verification. Files: independent test/fixture files to be explicitly assigned
+  by orchestrator; no implementation/accepted-test edits authorized by this
+  design. Deliver documentation-derived independent fixtures and adversarial
+  secret/deadline review. Acceptance: independent verdict with evidence and full
+  gate/common baseline constraints. Non-goals: self-acceptance by implementers,
+  live calls. Blocker: implementation readiness and exact file authorization.
+- **M2e — separately authorized controlled live validation; agent to be assigned
+  by orchestrator.** Depends on M2d, privacy confirmation and user approval of
+  model, pricing/budget and output location. Authorized files/output: none yet;
+  proposed inert `results/` evidence only after separate approval. Deliver ≤3
+  sequential requests, stopping at first fully successful exchange and immediate
+  safety-stop conditions in provider reference; record actual/unavailable
+  evidence, never manufacture a success. Acceptance: orchestrator review of
+  actual live evidence. Non-goals: comparative trials/candidate execution or a
+  guaranteed spending ceiling. Blockers: separate authorization and LIVE items.
+
+### Deferred decisions and open items
+
+- M5/M6: correction consumption for empty/length/filtered responses; M5–M8:
+  experimental eligibility of identity mismatches.
+- M6: billing reconciliation, generation-stats lookup, cap on HARNESS_ERROR
+  reruns; M5: Retry-After/backoff and open-trial recovery after a halt.
+- M8: freeze final routing/privacy/comparison conditions before comparative
+  trials; deferred sampling parameters (top_k/min_p/top_a, penalties, stop,
+  provider.quantizations), streaming and estimated costs with frozen pricing.
+- M7: reconsider `EvidenceStatus.REPORTED`/schema v2 for runtime_model, not M2.
+- M2b-2: numeric A7 bound to be proposed and approved; certificate production
+  and loopback setup decision before work; demonstrate SSL watchdog behavior.
+- Before M2e: read/confirm provider-logging and data-collection pages (planner
+  recorded fetch success only); confirm applicable privacy policies, unmet
+  constraint behavior and workspace overrides; separately approve model,
+  budget/pricing and `results/` output location.
+- All provider LIVE uncertainties remain listed in the provider reference,
+  especially reported provider/model identity, denomination/precision of chat
+  cost, headers/encoding/redirect behavior, server limits/timeouts, key-limit
+  statuses and reasoning/require_parameters semantics. Documentation and
+  simulations do not verify a live contract or runtime identity.
