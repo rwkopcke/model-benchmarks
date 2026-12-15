@@ -6,8 +6,8 @@ identical invariants.  Nested JSON settings are deep-frozen into read-only
 mappings and tuples.
 
 Enum values are lowercase strings, except ``Unit.USD`` (``"USD"``), to match
-common reporting conventions.  ``RecordType`` currently contains only the two
-M1b-1 record types; M1b-2 must extend it before adding trial records.
+common reporting conventions.  ``RecordType`` includes the two M1b-1 record
+types and the M1b-2 trial record.
 
 Top-level records serialize with ``record_type`` and ``schema_version``.
 ``from_json_obj`` consumes and validates that envelope, then consumes the
@@ -133,6 +133,7 @@ class AcceptanceOutcome(StrEnum):
 class RecordType(StrEnum):
     BENCHMARK_DEFINITION = "benchmark_definition"
     MODEL_CONFIGURATION = "model_configuration"
+    TRIAL = "trial"
 
 
 def _join_path(path: str, key: str) -> str:
