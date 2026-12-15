@@ -43,6 +43,22 @@ identity and prior evidence. Terminal trials have no successor snapshots.
 `append_snapshot` loads and validates the **full history**, not just its tail;
 the work therefore grows with historical size.
 
+`put_artifact` also loads the **full validated history** on every call, including
+reuse: contiguous sequences, identity, canonical bytes and `validate_history`
+must all pass. Corrupt history raises `IntegrityError`, never authorizes a write.
+This adds linear historical work per call, bounded by the configured limits.
+
+Once the validated latest snapshot is terminal (`PASSED`, `FAILED` or `ABORTED`),
+`put_artifact` refuses distinct new content with `TransitionError` **before any
+write**, leaving files and directory mtimes unchanged. Verified reuse of an
+existing blob remains available, including at capacity, without rewriting it or
+changing its inode/mtime. Reuse still checks its content hash and size; tampering
+raises `IntegrityError` without repair. `read_artifact`, read-only `verify_trial`
+and identical snapshot/creation retries remain available. New successors and
+recovery remain prohibited. Store **all evidence before publishing the terminal
+snapshot**: append checks every reference in the proposed trial, including
+evidence retained from prior attempts.
+
 Snapshot files must contain the exact canonical pretty `dump_trial(trial)` bytes,
 including its trailing newline. Loading checks strict JSON, record validity,
 directory/filename identity and exact reserialization. Decimal strings such as
@@ -166,6 +182,25 @@ the trial directory; messages contain no artifact contents or model settings.
 may be `None` when a complete valid history cannot be determined or the aggregate
 limit is exceeded. Invalid trial identifiers raise `UnsafePathError` before
 inspection rather than returning a report.
+
+Unexpected filesystem names are untrusted and may themselves contain secrets.
+Diagnostics show only exact six-ASCII-digit snapshot names (`000001.json`),
+lowercase 64-hex artifact names, and exact harness temporary names (`.tmp-` plus
+32 lowercase hex characters). All other names, including malformed `.tmp-*`,
+become `<unexpected entry N>`, with the trusted `snapshots/` or `artifacts/`
+prefix where applicable (no prefix for trial-root extras). `N` is the 1-based
+ordinal among untrusted entries in that directory, in sorted-name order, not a
+hash or encoding of the name. Managed trial-root directories are excluded from
+those ordinals. Placeholders distinguish entries and repeat for an unchanged
+directory state; ordinals may shift when entries change. Redaction changes no
+classification, severity, accounting or filesystem operation: a regular malformed
+`.tmp-*` remains an `orphan_temp` WARNING, while unsafe objects remain ERRORs.
+
+Investigate placeholders only locally, with the writer stopped. For example,
+`ls -la <root>/trials/<id>/snapshots` lists the underlying names for local
+comparison with sorted ordinals. Do not paste untrusted names into shared reports
+or logs; retain the placeholder in shared diagnostics. Do not follow suspicious
+links or open special files to investigate them.
 
 Inspection uses read-only opens, stats, enumeration and reads; it never creates,
 writes, chmods, renames, deletes or recovers anything. Reads can affect filesystem
@@ -316,9 +351,6 @@ root, retain the evidence and follow the investigation procedure above.
 ## Current limitations and deferred capabilities
 
 - No garbage collection or orphan cleanup; nothing is automatically reclaimed.
-- `put_artifact` is accepted even after a trial is terminal, provided snapshot
-  zero/layout/capacity checks pass. Distinct new blobs cannot enter terminal
-  history and are therefore unreferenced but still counted.
 - Creation-snapshot evidence, such as VERIFIED `model.runtime_model`, cannot be
   bootstrapped through this API: artifacts require snapshot `000000.json` first,
   but creation checks its evidence before publication. There is no bootstrap API;

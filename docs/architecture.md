@@ -146,6 +146,17 @@ unchanged.
   configurable aggregate per-trial size and artifact-count limits.
 - **D10 — Model settings:** values may be nested JSON, recursively validated
   for finite numbers, string keys, and credentials at every level.
+- **Approved refinement — MB-M1D-001-R1 (not an M1c defect):** terminal
+  trials (`PASSED`, `FAILED`, `ABORTED`) prohibit distinct new artifact publication
+  with `TransitionError` before any filesystem write. `put_artifact` must validate
+  the full stored history on every call, including reuse; invalid history raises
+  `IntegrityError`. Existing artifacts may be reused only after content hash/size
+  verification, without rewrite or inode/mtime changes, including at capacity.
+  Read-only artifact access/inspection and identical snapshot/creation retries
+  remain permitted; successors and recovery remain prohibited. Publish all
+  supporting evidence before the terminal snapshot. Full-history work per
+  artifact call is linear and bounded by storage limits; no locking or new
+  storage mechanism is introduced.
 
 The credential guard is defence in depth: match meaningful sensitive names
 (for example `api_key`, `authorization`, `password`, `secret`, `credential`,

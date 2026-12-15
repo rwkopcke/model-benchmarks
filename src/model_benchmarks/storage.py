@@ -8,7 +8,8 @@ privileged/concurrent hostile modification protection, or automatic cleanup.
 
 Layout: trials/<canonical UUIDv7>/{snapshots/<six digits>.json,artifacts/<sha256>}.
 Directories are lazily created 0700; new files are forced 0600. Existing objects
-are never chmodded. Artifacts require an existing valid creation snapshot.
+are never chmodded. Artifact publication/reuse requires a validated full history;
+terminal trials permit verified reuse only, never distinct new artifacts.
 Exact bytes only (otherwise RecordError); limits raise StorageError. Aggregate
 usage includes ALL regular files in both directories, including orphan .tmp-*
 files and unreferenced blobs. Counts include committed filenames, not temps.
@@ -38,7 +39,8 @@ unsafe objects are ERROR; orphan temps and unreferenced blobs WARNING; open
 trials INFO. Every reference in every readable snapshot is checked. Oversized
 files are not read; total content reads are bounded by max_trial_bytes (unique
 files only). Findings contain relative paths and fixed messages, never contents
-or settings. Corruption prevents recovery; warnings do not. Explicit recovery
+or settings. Unexpected names use sorted, per-directory ordinal placeholders,
+not name hashes. Corruption prevents recovery; warnings do not. Explicit recovery
 appends recover_interrupted without deleting anything; terminal/repeated recovery
 raises TransitionError. Retrying the identical appended snapshot is idempotent.
 """
@@ -81,6 +83,25 @@ _DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
 _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 _HASH = re.compile(r"[0-9a-f]{64}")
 _SNAPSHOT = re.compile(r"[0-9]{6}\.json")
+_TEMP = re.compile(r"\.tmp-[0-9a-f]{32}")
+
+
+def _diagnostic_names(
+    entries: list[tuple[str, os.stat_result]],
+) -> Iterator[tuple[str, str, os.stat_result]]:
+    """Keep only exact harness-shaped names; redact before building any path.
+
+    Entries must be sorted. Ordinals count only untrusted names in this directory
+    and reveal neither their text nor a reversible/brute-forceable name hash.
+    """
+    unexpected = 0
+    for name, info in entries:
+        if any(pattern.fullmatch(name) for pattern in (_SNAPSHOT, _HASH, _TEMP)):
+            display = name
+        else:
+            unexpected += 1
+            display = f"<unexpected entry {unexpected}>"
+        yield name, display, info
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,11 +362,16 @@ class TrialStore:
 
     def _entries(self, fd: int) -> list[tuple[str, os.stat_result]]:
         result: list[tuple[str, os.stat_result]] = []
-        with os.scandir(fd) as entries:
-            for entry in entries:
-                if len(result) >= self._entry_limit:
-                    raise IntegrityError("directory enumeration limit exceeded")
-                result.append((entry.name, entry.stat(follow_symlinks=False)))
+        try:
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    if len(result) >= self._entry_limit:
+                        raise IntegrityError("directory enumeration limit exceeded")
+                    result.append((entry.name, entry.stat(follow_symlinks=False)))
+        except OSError:
+            # DirEntry.stat errors can carry the unvalidated entry name. Do not
+            # expose the original exception in the displayed exception chain.
+            raise StorageError("directory enumeration failed") from None
         return sorted(result)
 
     def _inventory(
@@ -357,9 +383,13 @@ class TrialStore:
         def error(code: str, path: str, message: str) -> None:
             findings.append(IntegrityFinding(code, Severity.ERROR, path, message))
 
-        for name, _info in self._entries(trial_fd):
-            if name not in ("snapshots", "artifacts"):
-                error("unexpected_entry", name, "unexpected trial entry")
+        unexpected_entries = [
+            entry
+            for entry in self._entries(trial_fd)
+            if entry[0] not in ("snapshots", "artifacts")
+        ]
+        for _name, display, _info in _diagnostic_names(unexpected_entries):
+            error("unexpected_entry", display, "unexpected trial entry")
         for directory, pattern, count_limit, byte_limit in (
             (
                 "snapshots",
@@ -382,8 +412,8 @@ class TrialStore:
                 error("directory", directory, "missing or unsafe managed directory")
                 continue
             count = 0
-            for name, info in entries:
-                path = f"{directory}/{name}"
+            for name, display, info in _diagnostic_names(entries):
+                path = f"{directory}/{display}"
                 if not stat.S_ISREG(info.st_mode):
                     error("unsafe_object", path, "expected a regular file, no symlinks")
                     continue
@@ -461,11 +491,18 @@ class TrialStore:
             sha256=digest, size_bytes=len(data), kind=kind, media_type=media_type
         )
         with self._trial(trial_id) as fd:
-            self._snapshot(fd, trial_id, 0)
+            try:
+                history = self._history(fd, trial_id)
+            except StorageError as exc:
+                raise IntegrityError(
+                    "artifact publication requires valid history"
+                ) from exc
             files, total = self._usage(fd)
             if digest in files["artifacts"]:
                 self._artifact(fd, digest, len(data))
                 return ref
+            if history[-1].status is not TrialStatus.IN_PROGRESS:
+                raise TransitionError("terminal trial cannot publish new artifacts")
             self._check_new(
                 total,
                 len(data),

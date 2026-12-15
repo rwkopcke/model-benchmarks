@@ -2,6 +2,7 @@
 
 import os
 import stat
+import traceback
 import uuid
 from collections.abc import Iterator
 from dataclasses import replace
@@ -1056,3 +1057,272 @@ def test_existing_incomplete_trial_not_reinitialized(tmp_path: Path) -> None:
         store.create_trial(creation())
     assert tree(tmp_path) == before
     assert not store.verify_trial(ID).ok
+
+
+@pytest.mark.parametrize("directory", ["", "snapshots", "artifacts"])
+@pytest.mark.parametrize("kind", ["regular", "symlink", "directory", "fifo", "temp"])
+def test_untrusted_names_redacted_without_changing_inspection(
+    tmp_path: Path, directory: str, kind: str
+) -> None:
+    setup_store(tmp_path)
+    name = ".tmp-private-name" if kind == "temp" else "private-name"
+    path = trial_dir(tmp_path) / directory / name
+    if kind == "symlink":
+        path.symlink_to(tmp_path / "absent")
+    elif kind == "directory":
+        path.mkdir()
+    elif kind == "fifo":
+        os.mkfifo(path)
+    else:
+        path.write_bytes(b"count these bytes")
+    # Existing accounting includes regular files in managed dirs, not trial-root
+    # extras, symlinks, directories or special files. Redaction changes none of it.
+    limited = TrialStore(
+        tmp_path, limits=StorageLimits(max_trial_bytes=len(dump_trial(creation())))
+    )
+    before = tree(tmp_path)
+    report = limited.verify_trial(ID)
+    assert tree(tmp_path) == before
+    assert name not in repr(report)
+    expected_path = (directory + "/" if directory else "") + "<unexpected entry 1>"
+    finding = next(f for f in report.findings if f.path == expected_path)
+    if not directory:
+        assert finding.code == "unexpected_entry"
+        assert finding.severity is Severity.ERROR
+    elif kind in ("symlink", "directory", "fifo"):
+        assert finding.code == "unsafe_object"
+        assert finding.severity is Severity.ERROR
+    elif kind == "temp":
+        assert finding.code == "orphan_temp"
+        assert finding.severity is Severity.WARNING
+    else:
+        assert finding.code == "filename"
+        assert finding.severity is Severity.ERROR
+    assert any(f.code == "trial_limit" for f in report.findings) is (
+        bool(directory) and kind in ("regular", "temp")
+    )
+
+
+@pytest.mark.parametrize("directory", ["", "snapshots", "artifacts"])
+def test_redacted_ordinals_are_sorted_distinct_and_repeatable(
+    tmp_path: Path, directory: str
+) -> None:
+    store = setup_store(tmp_path)
+    base = trial_dir(tmp_path) / directory
+    # Create in reverse order, and use different types to prove sorted mapping.
+    (base / "z-private").mkdir()
+    (base / "a-private").write_bytes(b"private contents")
+    before = tree(tmp_path)
+    first = store.verify_trial(ID)
+    assert first == store.verify_trial(ID)
+    assert tree(tmp_path) == before
+    prefix = directory + "/" if directory else ""
+    found = [f for f in first.findings if f.path.startswith(prefix + "<unexpected")]
+    assert [f.path for f in found] == [
+        prefix + "<unexpected entry 1>",
+        prefix + "<unexpected entry 2>",
+    ]
+    assert [f.code for f in found] == (
+        ["filename", "unsafe_object"]
+        if directory
+        else ["unexpected_entry", "unexpected_entry"]
+    )
+    assert "private" not in repr(first)
+
+
+def test_exact_harness_names_remain_visible(tmp_path: Path) -> None:
+    store = setup_store(tmp_path)
+    ref = put(store)
+    temporary = ".tmp-" + "a" * 32
+    for directory in ("snapshots", "artifacts"):
+        (trial_dir(tmp_path) / directory / temporary).write_bytes(b"orphan")
+    snapshot(tmp_path, 999999).write_bytes(b"{")
+    before = tree(tmp_path)
+    report = store.verify_trial(ID)
+    assert tree(tmp_path) == before
+    paths = {f.path for f in report.findings}
+    assert {
+        "snapshots/999999.json",
+        "artifacts/" + ref.sha256,
+        "snapshots/" + temporary,
+        "artifacts/" + temporary,
+    } <= paths
+
+
+@pytest.mark.parametrize("directory", ["", "snapshots", "artifacts"])
+def test_storage_exceptions_do_not_echo_untrusted_entries(
+    tmp_path: Path, directory: str
+) -> None:
+    store = setup_store(tmp_path)
+    name = "private-unvalidated-entry"
+    (trial_dir(tmp_path) / directory / name).write_bytes(b"private contents")
+    before = tree(tmp_path)
+    operations = (
+        lambda: store.load_history(ID),
+        lambda: store.recover_trial(ID, at=AT, reason=REASON),
+        lambda: store.append_snapshot(creation()),
+        lambda: put(store),
+        lambda: store.create_trial(creation()),
+        lambda: store.load_snapshot(ID, 1),
+        lambda: store.read_artifact(ID, "a" * 64),
+    )
+    for operation in operations:
+        with pytest.raises(StorageError) as caught:
+            operation()
+        assert name not in str(caught.value)
+        assert name not in "".join(traceback.format_exception(caught.value))
+    assert tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("stage", ["scandir", "stat"])
+def test_enumeration_oserror_does_not_echo_entry_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str
+) -> None:
+    store = setup_store(tmp_path)
+    (trial_dir(tmp_path) / "private-unvalidated-entry").write_bytes(b"inert")
+    before = tree(tmp_path)
+    real_scandir = os.scandir
+
+    class BrokenEntry:
+        name = "private-unvalidated-entry"
+
+        def stat(self, *, follow_symlinks: bool) -> os.stat_result:
+            raise FileNotFoundError(2, "missing entry", self.name)
+
+    class BrokenScan:
+        def __enter__(self) -> Iterator[BrokenEntry]:
+            if stage == "scandir":
+                raise FileNotFoundError(2, "missing entry", BrokenEntry.name)
+            return iter([BrokenEntry()])
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+    monkeypatch.setattr(os, "scandir", lambda fd: BrokenScan())
+    for operation in (
+        lambda: store.load_history(ID),
+        lambda: store.recover_trial(ID, at=AT, reason=REASON),
+    ):
+        with pytest.raises(StorageError) as caught:
+            operation()
+        assert "private-unvalidated-entry" not in "".join(
+            traceback.format_exception(caught.value)
+        )
+    monkeypatch.setattr(os, "scandir", real_scandir)
+    assert tree(tmp_path) == before
+
+
+def terminal_trial(store: TrialStore, status: TrialStatus) -> Trial:
+    """Publish only synthetic evidence, always before its terminal snapshot."""
+    if status is TrialStatus.ABORTED:
+        return store.recover_trial(ID, at=AT, reason=REASON)
+    current = creation()
+    for _ in range(3 if status is TrialStatus.FAILED else 1):
+        current = start_attempt(
+            current,
+            at=AT,
+            prompt=put(store),
+            correction_feedback=put(
+                store, b"feedback", ArtifactKind.CORRECTION_FEEDBACK
+            )
+            if current.attempts
+            else None,
+        )
+        store.append_snapshot(current)
+        current = record_response(
+            current,
+            at=AT,
+            raw_response=put(store, b"response", ArtifactKind.RAW_RESPONSE),
+        )
+        store.append_snapshot(current)
+        if status is TrialStatus.FAILED:
+            current = record_no_code(current, at=AT, reason=REASON)
+        else:
+            current = record_candidate(
+                current,
+                at=AT,
+                candidate_code=put(store, b"inert text", ArtifactKind.CANDIDATE_CODE),
+            )
+            store.append_snapshot(current)
+            current = record_verification(
+                current,
+                at=AT,
+                verification=VerificationResult(
+                    suite_id="suite",
+                    suite_revision=1,
+                    scoring_revision=1,
+                    total=1,
+                    passed=1,
+                    failed=0,
+                    unexecuted=0,
+                    outcome=AcceptanceOutcome.PASS,
+                    evidence=put(store, b"evidence", ArtifactKind.TEST_EVIDENCE),
+                ),
+            )
+        store.append_snapshot(current)
+    assert current.status is status
+    return current
+
+
+@pytest.mark.parametrize(
+    "status", [TrialStatus.PASSED, TrialStatus.FAILED, TrialStatus.ABORTED]
+)
+@pytest.mark.parametrize("at_capacity", [False, True])
+def test_terminal_artifact_policy(
+    tmp_path: Path, status: TrialStatus, at_capacity: bool
+) -> None:
+    store = setup_store(tmp_path)
+    ref = put(store, b"existing")  # Open trials still accept distinct artifacts.
+    terminal = terminal_trial(store, status)
+    if at_capacity:
+        base = trial_dir(tmp_path)
+        store = TrialStore(
+            tmp_path,
+            limits=StorageLimits(
+                max_trial_bytes=sum(
+                    p.stat().st_size for p in base.rglob("*") if p.is_file()
+                ),
+                max_artifacts_per_trial=len(list((base / "artifacts").iterdir())),
+                max_snapshots_per_trial=terminal.sequence + 1,
+            ),
+        )
+    before = tree(tmp_path)
+    with pytest.raises(TransitionError):
+        put(store, b"new distinct content")
+    assert tree(tmp_path) == before
+    assert put(store, b"existing") == ref
+    assert (
+        store.read_artifact(ID, ref.sha256, expected_size=ref.size_bytes) == b"existing"
+    )
+    assert store.verify_trial(ID).ok
+    store.append_snapshot(terminal)
+    store.create_trial(creation())  # Creation retry remains legal on closed trials.
+    with pytest.raises(TransitionError):
+        store.append_snapshot(replace(terminal, sequence=terminal.sequence + 1))
+    with pytest.raises(TransitionError):
+        store.recover_trial(ID, at=AT, reason=REASON)
+    assert tree(tmp_path) == before
+    path = trial_dir(tmp_path) / "artifacts" / ref.sha256
+    path.write_bytes(b"tampered")  # Same length: exercise the reuse hash check.
+    before = tree(tmp_path)
+    with pytest.raises(IntegrityError, match="hash"):
+        put(store, b"existing")
+    assert tree(tmp_path) == before
+
+
+@pytest.mark.parametrize("corruption", ["truncated", "gap"])
+@pytest.mark.parametrize("reuse", [False, True])
+def test_artifact_publication_requires_valid_full_history(
+    tmp_path: Path, corruption: str, reuse: bool
+) -> None:
+    store = setup_store(tmp_path)
+    put(store, b"existing")
+    store.append_snapshot(start(store))
+    if corruption == "gap":
+        snapshot(tmp_path, 1).rename(snapshot(tmp_path, 2))
+    else:
+        snapshot(tmp_path, 1).write_bytes(b"{")
+    before = tree(tmp_path)
+    with pytest.raises(IntegrityError):
+        put(store, b"existing" if reuse else b"new distinct content")
+    assert tree(tmp_path) == before

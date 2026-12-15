@@ -8,7 +8,7 @@
 | M0b | COMPLETE | User-supplied verification evidence: installation and verification of pytest, Ruff, and mypy as development tools; verification of Python 3.14.7; and successful execution of the initial `model-benchmarks` CLI entry point. |
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
-| M1 | IN PROGRESS | Benchmark schemas and artifact storage; approved design and task breakdown below. |
+| M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final Git checkpoint pending (user). |
 | M2 | PENDING | Direct API adapter with simulated responses. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
@@ -162,8 +162,10 @@ establishing and verifying the Git checkpoint.
 | M1b-0R | user | COMPLETE | Reference configuration snapshots captured by the user; 11 historical reference files under `docs/reference/`, committed in checkpoint `fefff88`; not active configuration. |
 | M1b-1 (`MB-M1B-001`) | junior-coder | COMPLETE | Accepted by orchestrator after final R2 re-verification; checkpoint `1c6fadf`. |
 | M1b-2 (`MB-M1B-002`) | senior-coder | COMPLETE | Accepted by orchestrator after correction round 1; checkpoint `193a83b`. Subsequent external temporal-artifact finding resolved in MB-M1C-001. |
-| M1c (`MB-M1C-001`) | senior-coder | READY FOR VERIFICATION — orchestrator review | Persistent artifact/snapshot storage, filesystem safety, read-only integrity inspection, explicit recovery and temporal-artifact correction. |
-| M1d | tester | PENDING | Independent verification and permanent independent regression tests. |
+| M1c (`MB-M1C-001`) | senior-coder | COMPLETE | Accepted by orchestrator after review; checkpoint `893f901`; five-command gate passed, 482 passed. Historical evidence/disclosures retained below. |
+| M1d (`MB-M1D-001`) | tester | COMPLETE | 148 independent tests; original gate 619 passed / 11 failed (one diagnostic-disclosure defect); corrected in R1; R2 re-verification PASS, 671 passed; accepted by user. |
+| M1d-R1 (`MB-M1D-001-R1`) | senior-coder | COMPLETE | Corrected diagnostic-name disclosure and terminal artifact/full-history policy; R1 gate 664 passed; accepted after R2 re-verification. |
+| M1d-R2 (`MB-M1D-001-R2`) | tester | COMPLETE | Independent re-verification PASS, 671 passed; accepted by user. |
 
 ## Task record: MB-M1B-000
 
@@ -679,7 +681,9 @@ above are the correction-round gate results.
 
 ## Task record: MB-M1C-001
 
-- Status: READY FOR VERIFICATION — orchestrator review. M1d remains PENDING.
+- Status: COMPLETE — accepted by orchestrator after review; checkpoint `893f901`.
+  The implementation and supplemental-round evidence below is historical;
+  acceptance does not erase the results/README procedural disclosures.
 - Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; override
   none; runtime model not verified.
 - Scope: M1c persistent storage, append-only snapshots, safe filesystem access,
@@ -990,6 +994,248 @@ All five required commands ran from the project root and exited 0:
   documented limitations remain. Next action is orchestrator review and M1d
   independent acceptance, not self-authorized COMPLETE status.
 
+## M1c acceptance checkpoint
+
+- Orchestrator accepted MB-M1C-001 after review; checkpoint `893f901` on
+  `benchmark-harness-development`. The accepted gate was 5/5, 482 collected and
+  passed, zero failed/skipped. This acceptance is recorded on orchestrator
+  authority, not self-authorized by senior-coder.
+- All prior implementation evidence and procedural disclosures remain above:
+  pre-existing untouched `results/`, rejected `rmdir` command (NOT RUN, no
+  bypass), and README creation before authorization followed by supplemental
+  authorization. R1 neither removes nor modifies `results/`.
+
+## Task record: MB-M1D-001 — independent verification
+
+- Agent: tester; configured model `openai-direct/gpt-6.1-terra`; override none;
+  runtime model not verified. Elapsed time reported by the user: **19m 31s**.
+- Two verification rounds: initial partial coverage (48 tests), followed by a
+  coverage-completion round requested by orchestrator. Final independent file:
+  `tests/test_m1_independent.py`, 148 tests, retained unchanged by R1.
+- Original independent gate: format, lint, mypy and ty each exit 0; pytest exit 1:
+  **630 collected, 619 passed, 11 failed, 0 skipped**. All 482 existing tests
+  passed; of 148 independent tests, 137 passed and 11 failed.
+- One underlying confirmed defect: unexpected filesystem names flowed into
+  diagnostic finding paths and therefore report repr, potentially disclosing
+  sensitive names. Correction was authorized as MB-M1D-001-R1.
+- Findings resolved without production changes:
+  - Aggregate-accounting concern: no material defect under single-writer model.
+  - Oversized files are reported without being read.
+  - Historical evidence checking is clarified below.
+  - Initial model-level runtime-evidence bootstrap is a documented limitation,
+    deferred to M2.
+  - The default 16 MiB JSON boundary was not allocated in independent testing;
+    small exact boundaries were tested.
+  - README was accurate apart from the missing unexpected-name redaction warning.
+- Status at the time: correction in progress; R1 is now READY FOR VERIFICATION,
+  pending orchestrator review and independent tester re-verification. **M1d is
+  NOT COMPLETE; M1 is NOT COMPLETE.**
+- Final status (2026-12-15, MB-M1-CLOSEOUT-001): **COMPLETE** — accepted by user
+  after R2 independent re-verification.
+
+### Historical artifact checking — clarification
+
+- Appending a new snapshot checks **all evidence referenced by the proposed
+  trial**, including evidence retained from prior attempts. An identical snapshot
+  retry does not repeat those evidence checks.
+- Full `verify_trial` inspects the complete stored history and artifact inventory.
+  Any earlier characterization that append does not re-hash older snapshots'
+  artifacts is clarified: it does recheck retained evidence in the proposed trial;
+  full historical inspection is the separate verify operation.
+
+## Task record: MB-M1D-001-R1
+
+- Status at the time: **READY FOR VERIFICATION** — pending orchestrator review,
+  then independent tester re-verification; no acceptance or COMPLETE status
+  claimed.
+- Final status (2026-12-15, MB-M1-CLOSEOUT-001): **COMPLETE** — accepted by user
+  after R2 independent re-verification.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; override
+  none; runtime model not verified.
+- Starting state verified: HEAD `893f901`, branch
+  `benchmark-harness-development`; only the independent test file was untracked.
+  Python 3.14.7, uv 0.13.13 and offline tools were available; no sync/download.
+- Changed files: `src/model_benchmarks/storage.py`, `tests/test_storage.py`,
+  `docs/storage/README.md`, `docs/architecture.md` (approved refinement only),
+  and this ledger. No other production/test/configuration changes.
+
+### Correction and approved refinement
+
+- Redaction root cause: inventory formatted raw scandir names before validating
+  them. A shared diagnostic-name iterator now exposes only exact ASCII six-digit
+  snapshot, lowercase 64-hex artifact and `.tmp-` plus 32-lowercase-hex names.
+  Other names use `<unexpected entry N>`, ordinal among untrusted entries in
+  sorted-name order per directory, retaining only a trusted directory prefix.
+  There is no name hash/encoding, content disclosure or sensitive-pattern filter.
+- Audited name-to-diagnostic flows:
+  - Trial-root `unexpected_entry` now uses safe display names; managed directory
+    names are excluded from placeholder numbering.
+  - Managed-directory `unsafe_object`, `orphan_temp`, `filename` and `file_limit`
+    paths are formed only after selecting safe display names. Classification,
+    severities, byte/count accounting and reads are unchanged, including malformed
+    `.tmp-*` regular files remaining orphan warnings.
+  - `verify_trial` snapshot/artifact/unreferenced/read-budget paths derive from
+    inventory entries already validated against the appropriate filename pattern;
+    evidence paths use validated hashes. Other paths/messages are fixed strings,
+    validated caller identifiers or sequence-derived names.
+  - `_entries` now converts enumeration/DirEntry-stat OSErrors to a fixed
+    StorageError with suppressed displayed cause: OS exceptions can embed an
+    unvalidated entry name. All other filesystem opens/publication paths use
+    validated components or fixed managed names. Public verify/load/history/
+    append/put/read/recover/create operations were audited.
+- **Approved terminal-trial artifact policy refinement (not an M1c defect):**
+  every `put_artifact`, including reuse, loads the full validated history using
+  `_history` (same contiguity/identity/canonical/history checks as `load_history`).
+  Invalid history raises `IntegrityError`. Terminal PASSED/FAILED/ABORTED trials
+  permit only existing-artifact reuse after hash/size checking; distinct new
+  bytes raise `TransitionError` before any write, including before capacity
+  checks. No inode/mtime changes or temp files on refusal/reuse. Read-only
+  inspection/access and identical snapshot/creation retries remain available.
+- Full-history work is linear and bounded by configured limits. Evidence must be
+  published before the terminal snapshot. No state-machine change, locking or new
+  storage mechanism; no O_NOFOLLOW/dir-fd/non-blocking-read weakening.
+- Documentation describes placeholders, local-only investigation without sharing
+  names, terminal restrictions, verified reuse and full-history cost; removed
+  the now-superseded permission for distinct terminal artifacts.
+
+### Tests and verification
+
+- Added **34 storage cases**: all three directories × regular/symlink/directory/
+  FIFO/malformed-temp entries; sorted distinct repeatable placeholders; exact
+  harness names visible; severity/accounting and recursive read-only equality;
+  public exception non-disclosure; scandir/stat exception-chain suppression;
+  PASSED/FAILED/ABORTED policy at and below capacity, tampered reuse, reads,
+  verify, retries, refused successor/recovery; truncated/gapped history refusing
+  both new content and reuse without tree changes.
+- Existing tests/assertions modified: **none**. No existing test published
+  distinct artifacts after a stored terminal snapshot; no conflict found.
+  `tests/test_m1_independent.py` remains byte-identical.
+- Initial focused runs: the 11 prior failures passed (`11 passed, 137 deselected
+  in 0.12s`); storage + independent suites passed (`277 passed in 1.96s`) before
+  adding one further enumeration-stat case.
+- Intermediate checks: format exit 1 (`2 files would be reformatted, 24 files
+  already formatted`); lint exit 1 (two E501 and one F841). Corrected only new
+  lines in authorized files. Mypy and ty both exited 0 on that run. No failing
+  behavioral test, speculative correction or blocked command in R1.
+- Final required commands, all from project root:
+
+| Exact command | Exit | Verbatim key output |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline pytest -q tests/test_m1_independent.py -k "discloses_secret or sensitive_unexpected"` | 0 | `11 passed, 137 deselected in 0.08s` |
+| `uv run --locked --no-sync --offline pytest -q tests/test_storage.py tests/test_m1_independent.py --durations=5` | 0 | `278 passed in 1.96s` |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | `26 files already formatted` |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | `All checks passed!` |
+| `uv run --locked --no-sync --offline mypy` | 0 | `Success: no issues found in 12 source files` |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | `All checks passed!` (standard experimental-command warning) |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | `664 passed in 3.40s` |
+
+- Counts: **664 collected, 664 passed, 0 failed, 0 skipped**: original 630 all
+  pass (482 existing + 148 independent); 34 new R1 cases all pass. Focused suites:
+  130 storage + 148 independent = 278 passed, zero failed/skipped. All 11 prior
+  independent failures pass. Slowest focused cases: FAILED terminal policy at
+  capacity/below capacity, each 0.17s; lifecycle 0.10s; runtime evidence 0.07s;
+  candidate-code evidence 0.06s. No test over one second in the focused run.
+- After the ledger update, the same full five-command gate was repeated: all
+  exited 0 with identical format/lint/type output; pytest `664 passed in 3.35s`.
+- Supplementary commands `git rev-parse --short HEAD`, `git diff --check`,
+  `shasum tests/test_m1_independent.py uv.lock`, `git status --short`,
+  `git diff --stat`, `ls -la results` and `stat -f "%SB %Sm" results` all exited
+  0. HEAD was `893f901`; whitespace check had no output. Status showed only the
+  five authorized modified files and the unchanged untracked independent test.
+- Preserved checksums: independent test SHA-1
+  `cb8ce8594fd7b17a8031d5749b111480a272a8fc`; uv.lock SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`.
+- `results/` remains pre-existing, empty and untouched: birth and mtime both
+  Dec 13 21:09:38 2026. No reference documents were read. No installs, downloads,
+  credentials, API requests, candidate execution, dependency changes, commits,
+  push/merge or branch changes. No command was blocked in R1.
+- Remaining limitations: initial model provenance bootstrap deferred to M2;
+  runtime model identities unverified; one trusted writer/local APFS, bounded
+  linear history reads, no hostile-concurrency/locking/authenticity guarantee,
+  fsync-only durability, no automatic cleanup. Redaction ordinals can shift when
+  directory state changes. No unresolved implementation blocker.
+
+## Task record: MB-M1D-001-R2 — independent re-verification
+
+- Status: **COMPLETE** — independent verdict PASS; accepted by user as final M1
+  verification evidence.
+- Agent: tester; configured model `openai-direct/gpt-6.1-terra`; override none;
+  actual runtime model not verified.
+- Re-verification rounds: one. Elapsed time as reported by the user: **5m 24s**.
+- Verdict: **PASS**. All 11 previously failing diagnostic-disclosure cases now
+  pass.
+- Independently verified:
+  - General filename redaction, using non-credential marker names, malformed
+    `.tmp-` names, near-valid names, symlinks, subdirectories, FIFOs,
+    interrupted creation, multiple entries and chained exception text.
+  - The terminal-trial artifact policy for PASSED, FAILED and ABORTED trials.
+  - Refusal on corrupt history (truncated, gap, non-canonical, identity
+    mismatch) for both new publication and reuse.
+  - Idempotence and read-only inspection preserved.
+- Appended independent tests:
+  - `test_r2_terminal_latest_controls_artifacts` — 3 cases.
+  - `test_r2_full_history_required_for_new_and_reused_artifact` — 4 cases.
+  - Location: `tests/test_m1_independent.py`, lines 1702–1787.
+- The original 148 independent tests (first 1,699 lines, SHA-1
+  `cb8ce8594fd7b17a8031d5749b111480a272a8fc`) were unchanged throughout R1 and
+  R2; the orchestrator confirmed this byte-for-byte.
+- Final full gate: all five commands exited 0; pytest **671 passed, 0 failed,
+  0 skipped**. This gate was executed independently by the tester (R2) and the
+  orchestrator, not by junior-coder during closeout.
+- No unauthorized changes. No unresolved blocking defects.
+
+## M1 closeout — MB-M1-CLOSEOUT-001
+
+- Status: **COMPLETE** — M1 accepted by user after MB-M1D-001-R2 independent
+  re-verification. Final Git checkpoint pending (user). Last committed
+  checkpoint `893f901`; the M1d independent tests and R1/R2 changes remain
+  uncommitted.
+- Closeout agent: junior-coder; configured model
+  `openrouter-direct/amazon/ergo-1.0`; override none; runtime model not
+  verified.
+- Scope: documentation-only reconciliation of this ledger. No code gate was
+  run. The only verification command was `git diff --check` — exit 0, no
+  output. `git diff --stat` and `git status --short` were used for scope
+  reporting.
+- Final test composition:
+  - 482 original implementation tests;
+  - 148 original independent tests;
+  - 34 R1 regression tests;
+  - 7 additional R2 independent cases;
+  - **Total: 671 passed, 0 failed, 0 skipped.**
+- Final gate, executed independently by the tester (R2) and the orchestrator,
+  NOT by junior-coder during this closeout:
+
+  | Exact command | Exit | Key output |
+  | --- | ---: | --- |
+  | `uv run --locked --no-sync --offline ruff format --check .` | 0 | `26 files already formatted` |
+  | `uv run --locked --no-sync --offline ruff check .` | 0 | Passed. |
+  | `uv run --locked --no-sync --offline mypy` | 0 | `no issues in 12 source files` |
+  | `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | Passed. |
+  | `uv run --locked --no-sync --offline pytest -q` | 0 | `671 passed` |
+
+- `uv.lock` SHA-1 remained
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`; no runtime dependencies.
+  `results/` remained unchanged: empty, born Dec 13 21:09:38.
+- Accepted limitations (not unresolved blocking defects):
+  - Single trusted writer on a supported local filesystem.
+  - No durability guarantee after sudden power loss.
+  - No detection of unauthorized deletion of the final portion of an otherwise
+    valid snapshot history.
+  - Full-history validation on every artifact publication.
+  - Diagnostic placeholder numbering is stable only while the directory
+    inventory is unchanged.
+  - Non-UTF-8 filesystem names are untested in the current macOS environment.
+  - The default full-size 16 MiB JSON boundary was not exercised by the
+    independent tester.
+  - Runtime-model evidence for the initial snapshot cannot be bootstrapped;
+    deferred to M2.
+  - Structural evidence integrity does not prove actual execution.
+- Next milestone: M2, Direct API adapter with simulated responses, is PENDING.
+  No M2 implementation has been authorized. No additional advisor audit is
+  required for M1 closure.
+
 ## Next action
 
-Orchestrator review of MB-M1C-001, then M1d independent acceptance verification.
+The user establishes the final M1 Git checkpoint. M2 (Direct API adapter with
+simulated responses) awaits authorization; no M2 implementation is authorized.
