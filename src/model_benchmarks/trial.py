@@ -38,6 +38,10 @@ or FAILED, even while a correction is pending or after an abort.
 
 These records enforce structural integrity, not proof of execution. No storage,
 controller, candidate execution, or implicit recovery occurs here.
+
+Partial/interrupted response bytes before RESPONSE_RECORDED are stored as an
+artifact referenced by failure.evidence_sha256 on INCOMPLETE/HARNESS_ERROR,
+never as raw_response. Finishing/recovery preserves existing evidence fields.
 """
 
 import uuid
@@ -401,6 +405,8 @@ class Attempt:
         ):
             if stage in reached and stage_ref is None:
                 raise RecordError("required after stage was reached", field)
+            if field != "prompt" and stage_ref is not None and stage not in reached:
+                raise RecordError("artifact precedes its required stage", field)
         verified = AttemptStatus.AWAITING_VERIFICATION in reached
         if self.verification is not None:
             if not verified:

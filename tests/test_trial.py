@@ -321,7 +321,11 @@ def attempt_path(path: tuple[AttemptStatus, ...]) -> Attempt:
         index=0,
         status_history=tuple(StatusEvent(status=status, at=AT) for status in path),
         prompt=artifact(ArtifactKind.PROMPT),
-        raw_response=artifact(ArtifactKind.RAW_RESPONSE),
+        raw_response=(
+            artifact(ArtifactKind.RAW_RESPONSE)
+            if AttemptStatus.RESPONSE_RECORDED in path
+            else None
+        ),
         candidate_code=artifact(ArtifactKind.CANDIDATE_CODE) if checked else None,
         verification=(
             verification(
@@ -764,7 +768,9 @@ def test_successor_rejects_measurement_artifact_edits_and_value_to_null() -> Non
 def test_successor_rejects_event_removal_reordering_and_rewriting() -> None:
     trial = awaiting()
     attempt = trial.attempts[0]
-    shortened = replace(attempt, status_history=attempt.status_history[:-1])
+    shortened = replace(
+        attempt, status_history=attempt.status_history[:-1], candidate_code=None
+    )
     with pytest.raises(TransitionError, match="append-only"):
         validate_successor(trial, with_last(trial, shortened))
     rewritten = replace(
@@ -1149,3 +1155,65 @@ def test_nested_record_roundtrips() -> None:
     env = environment(tools={"uv": "0.13.13"})
     assert EnvironmentInfo.from_json_obj(ObjectReader(env.to_json_obj())) == env
     assert dumps_pretty(creation().to_json_obj()) == dump_trial(creation())
+
+
+@pytest.mark.parametrize(
+    "stage", [AttemptStatus.CREATED, AttemptStatus.AWAITING_RESPONSE]
+)
+@pytest.mark.parametrize("field", ["raw_response", "candidate_code"])
+def test_artifact_cannot_precede_stage(stage: AttemptStatus, field: str) -> None:
+    attempt = attempt_path(PATHS[stage])
+    ref = artifact(
+        ArtifactKind.RAW_RESPONSE
+        if field == "raw_response"
+        else ArtifactKind.CANDIDATE_CODE
+    )
+    with pytest.raises(RecordError, match="precedes"):
+        if field == "raw_response":
+            replace(attempt, raw_response=ref)
+        else:
+            replace(attempt, candidate_code=ref)
+    trial = replace(creation(), sequence=1, attempts=(attempt,))
+    obj = trial.to_json_obj()
+    nested_object(obj, ("attempts", 0))[field] = ref.to_json_obj()
+    with pytest.raises(RecordError, match="precedes"):
+        load_trial(dumps_pretty(obj))
+
+
+@pytest.mark.parametrize("harness_error", [False, True])
+@pytest.mark.parametrize("after_response", [False, True])
+def test_interrupted_artifact_stage_and_partial_evidence(
+    harness_error: bool, after_response: bool
+) -> None:
+    close = record_harness_error if harness_error else recover_interrupted
+    partial = replace(REASON, evidence_sha256="b" * 64)
+    previous = responded() if after_response else started()
+    final = close(previous, at=AT, reason=partial)
+    assert load_trial(dump_trial(final)) == final
+    assert final.attempts[0].failure == partial
+    field = "candidate_code" if after_response else "raw_response"
+    kind = ArtifactKind.CANDIDATE_CODE if after_response else ArtifactKind.RAW_RESPONSE
+    with pytest.raises(RecordError, match="precedes"):
+        if after_response:
+            replace(final.attempts[0], candidate_code=artifact(kind))
+        else:
+            replace(final.attempts[0], raw_response=artifact(kind))
+    obj = final.to_json_obj()
+    nested_object(obj, ("attempts", 0))[field] = artifact(kind).to_json_obj()
+    with pytest.raises(RecordError, match="precedes"):
+        load_trial(dumps_pretty(obj))
+
+
+def test_prepared_prompt_at_created_roundtrips() -> None:
+    attempt = Attempt(
+        index=0,
+        status_history=(StatusEvent(status=AttemptStatus.CREATED, at=AT),),
+        prompt=artifact(ArtifactKind.PROMPT),
+    )
+    trial = replace(creation(), sequence=1, attempts=(attempt,))
+    assert load_trial(dump_trial(trial)) == trial
+    response = responded()
+    with pytest.raises(RecordError, match="precedes"):
+        replace(
+            response.attempts[0], candidate_code=artifact(ArtifactKind.CANDIDATE_CODE)
+        )
