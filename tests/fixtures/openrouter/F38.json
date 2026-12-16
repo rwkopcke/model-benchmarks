@@ -1,0 +1,5 @@
+[
+ {"parameters":{"output_token_limit":16,"tools":[]}},
+ {"model":"openrouter/auto"},
+ {"model":"example/model:free"}
+]

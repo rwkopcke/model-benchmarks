@@ -787,15 +787,12 @@ def test_validation_order(deps: Dependencies) -> None:
     assert error.path == "configuration.requested_model"
 
 
-def test_source_object_and_unimplemented_invoke(deps: Dependencies) -> None:
+def test_source_object_preparation_consults_no_dependencies(deps: Dependencies) -> None:
     subject = adapter(deps, credential_source=deps)
     protocol: ModelAdapter = subject
     protocol.validate_configuration(configuration())
     subject.prepare_request(request())
-    with pytest.raises(
-        NotImplementedError, match="^OpenRouter invocation is deferred to M2c-3$"
-    ):
-        protocol.invoke(request())
+    assert deps.calls == []
 
 
 def test_defensive_wrong_types(deps: Dependencies) -> None:

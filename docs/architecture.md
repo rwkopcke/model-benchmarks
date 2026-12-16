@@ -780,11 +780,11 @@ allowlist, <=32 entries, value <=256 UTF-8 bytes, no control-bearing values and
 never Location. Model output is not rejected merely for resembling a key.
 Underlying network/credential exception messages and chains never escape.
 
-**M2c hand-off:** map the existing SECRET_EXPOSURE value to AdapterFailure,
+**M2c hand-off (implemented by MB-M2C-003; READY FOR VERIFICATION):**
+map the existing SECRET_EXPOSURE value to AdapterFailure,
 WITHHELD response (body None), RESPONSE_BODY_WITHHELD finding and no normalized
 answer; pass the observed received length. Merge the safe CA observation from
-outcome.findings into exchange findings. These are documented hand-offs, not
-implemented provider processing. M2c must still decode strict provider JSON,
+outcome.findings into exchange findings. M2c-2/3 implement strict provider JSON parsing,
 scan Unicode-escaped/decoded and normalized fields, headers and final records,
 and contain any unsafe outgoing request evidence before constructing records.
 Transport raw scanning is not a substitute for those checks.
@@ -1504,3 +1504,113 @@ evidence. N16 outgoing/request/exchange publication containment remains its
 responsibility, as do runtime_model UNAVAILABLE evidence and any final record
 size enforcement. F28–F32, full-record F37 and invocation/integration remain
 deferred; `invoke()` is still the untouched stub. No API call was made.
+
+### M2c-3 invocation integration — MB-M2C-003
+
+Status: **READY FOR VERIFICATION**; not acceptance, live evidence or independent
+M2d verification. M2c-2 was accepted and checkpointed by the orchestrator at
+`30cb1be`. This subsection supersedes the earlier staged stub/deferred hand-off
+descriptions: `OpenRouterAdapter.invoke(request: ModelRequest) -> AdapterResult`
+now integrates request preparation, credential acquisition, one transport send,
+response normalization and canonical exchange construction. M5 still owns all
+publication; no adapter imports trial/storage or mutates results.
+
+**Ordering and local failures.** `prepare_request` runs first, with no credential,
+transport, clock or identifier access on rejection. Invalid configuration and
+oversized requests raise the existing fixed `ConfigurationRejectedError` /
+`RequestTooLargeError` (CONFIGURATION_REJECTED / REQUEST_TOO_LARGE); no exchange
+is fabricated for an invalid/unrepresentable request. This follows the existing
+validation/SimulatedAdapter raising precedent and preserves prepare_request's
+interface. These are local pre-send failures, not observations of provider
+delivery or charge. CredentialUnavailableError / CredentialFormatError instead
+produce CREDENTIAL_UNAVAILABLE / NOT_SENT, ABSENT response and a valid prepared
+request exchange without diagnostics from the credential failure. CredentialError
+is caught at its stable shared base, including both named leaf failures and
+recreated leaf identities after a credential-module reload. No send occurs.
+Credential unavailability advises halt; final policy remains with M5.
+
+The injected credential source may be a loader or structural AuthorizationSource.
+Invocation reads/validates its Bearer token once and constructs a local immutable
+BearerCredential snapshot for transport, preventing accessor changes between
+containment and send. No token is retained on the adapter, in results or logs.
+Malformed name/header/token bytes are credential-format failures. Arbitrary
+dependency/programming failures escape only as fixed sanitized RecordError;
+KeyboardInterrupt/SystemExit/GeneratorExit preserve their cancellation kinds
+with fixed diagnostics. Exceptions are raised outside handlers, with cause and
+even ambient caller context cleared. This does not promise debugger-local memory
+erasure or secrecy against trusted Python introspection.
+
+**Outgoing containment.** After acquiring the credential and before sending,
+scan raw outgoing bytes, non-secret headers, decoded request/prompt and requested
+configuration evidence. Any exact known-secret hit raises CONFIGURATION_REJECTED
+without sending or returning unsafe request bytes. Request evidence cannot
+represent body withholding, and sending a key as model content would be unsafe;
+refusal is preferable to inventing redacted evidence. Authorization remains only
+in the ephemeral transport argument, never the request group. There is at most
+one `send`, no retry, redirect follow, extra request or credential reload.
+
+**Transport mapping and fidelity.** Every transport failure category maps by
+its existing closed-enum value. Charge status is preserved: NOT_SENT iff the
+transport state is NOT_SENT; SENT/UNCERTAIN map to UNKNOWN for transport failures,
+never REPORTED. As already decided in **Transport send provenance** above
+(the paragraph beginning “Transport send provenance is NOT_SENT”), no send-state
+field is added to the exchange/result. The SENT/UNCERTAIN distinction is an
+accepted, architecture-sanctioned information loss. M5/M6 must not infer that
+distinction from UNKNOWN charge status; preserving it for future retry/charge
+policy requires a versioned schema change.
+
+No status or received bytes are invented for NOT_SENT. Status-less empty failure
+responses are ABSENT; complete observed bodies are EXACT; incomplete bodies
+with an observed status retain their prefix as TRUNCATED (including an empty
+prefix rejected before body reading), plus RESPONSE_BODY_TRUNCATED. received_len
+always comes from transport, not retained length or advertised Content-Length.
+Transport SECRET_EXPOSURE becomes WITHHELD/body None, no response headers or
+answer, RESPONSE_BODY_WITHHELD and the original observed length. Failed/partial
+bodies also undergo raw/decoded/invalid-JSON-string/header containment before
+retention; no partial answer/accounting is normalized. Safe N18 headers and
+Retry-After are retained on failures; CA_ENVIRONMENT_OVERRIDE is merged on all
+paths. Successful transport invokes M2c-2 normalization with token bytes and
+frozen aliases; its withholding signal takes precedence over retention.
+
+**Timing and result.** Injected adapter monotonic/wall clocks bracket credential
+and transport work after preparation. Real elapsed is monotonic MEASURED
+nanoseconds, independent of wall-clock jumps; transport phase offsets are rebased
+by the observed pre-send offset. Normalization/serialization are outside this
+timing window. Simulated transport uses its explicitly scripted elapsed/phases,
+adapter-injected wall timestamps, SIMULATED_TIMING and elapsed UNAVAILABLE with
+the existing simulated-run reason; fixture durations are never API performance.
+Credential failure without transport uses actual injected monotonic timing.
+The injected identifier is consumed only when building an exchange.
+`AdapterResult.from_exchange` derives/validates all duplicate fields; its existing
+runtime_model helper returns UNAVAILABLE with the exchange hash in the reason.
+
+**Publication barrier and A5.** build_exchange/dump_exchange enforce actual
+canonical serialized size ≤16 MiB. Final bytes and decoded record fields are
+scanned again before AdapterResult construction. A hit or serialization failure
+fails closed through the fixed sanitized invocation error, returning no unsafe
+record (no attempt to fabricate a safe transcript after sending). M5 must treat
+that raised error as infrastructure failure, not success or a candidate response.
+Tests serialize exact 1 MiB request / 4 MiB response / 1 MiB answer payloads,
+maximizing answer escapes within the shared raw-response budget. Observed record
+sizes: **11,187,666 bytes** for prompt-heavy requests and **13,284,413 bytes**
+for routing-heavy requests with duplicated parameters/routing. No valid input
+exceeding 16 MiB was found within these bounds; the existing helper's lowered
+size seam additionally tests fail-closed over-budget behavior, not a claim of
+an actual valid over-budget case or an exhaustive global maximum proof.
+
+F28–F32 descriptors cover oversize length/chunk, truncation, encoding refusal,
+redirects and stalled transport outcomes. These are ScriptedTransport outcomes,
+not a second HTTP framing implementation; framing/real-loopback evidence remains
+the existing M2b tests. F01–F27/F33–F36 are reused end to end, F37 expands the
+actual payload budgets, and F38 rejects before all dependencies. New tests also
+cover every transport category × all three send states, credential failures,
+outgoing/final-record containment, sanitized exceptions/cancellation, measured/
+simulated timing, CA merging, byte-identical deterministic runs and strict round
+trips. The single obsolete request-side invoke-stub test was changed only under
+explicit additional authorization to assert dependency-free preparation.
+
+No new schema/dependency, real credential access, external network, API request,
+provider billing/identity verification or hard-deadline guarantee is introduced.
+The existing User-Agent version coordination and conservative budget-source
+vocabulary remain non-blocking M2d/LIVE review items. Independent M2d verification
+and orchestrator acceptance remain pending.

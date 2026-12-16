@@ -50,4 +50,29 @@ HTTP status/headers are supplied separately by explicit tests for M2c-3 reuse.
   expansion avoids checking a megabyte of padding into Git; the tested input
   is actual expanded response bytes, not a lowered limit.
 
-F28–F32 (transport), F37 (full-record size), and F38 integration remain M2c-3.
+## M2c-3 invocation fixtures
+
+These descriptors feed ScriptedTransport outcomes, not an HTTP framing parser.
+They simulate already-observed transport decisions; existing transport tests
+provide the independent framing/loopback verification. They do not establish
+real-service behavior or hard deadlines.
+
+- F28-content-length.json — ADV: unread oversize Content-Length →
+  RESPONSE_TOO_LARGE, SENT/UNKNOWN; empty incomplete retained prefix/TRUNCATED.
+- F28-chunk.json — ADV: cap+1 chunk accounting → RESPONSE_TOO_LARGE,
+  SENT/UNKNOWN; prefix/TRUNCATED; observed received_len preserved.
+- F29.json — ADV: incomplete body → INCOMPLETE_BODY/TRUNCATED.
+- F30.json — ADV: gzip refused → UNSUPPORTED_ENCODING/TRUNCATED empty prefix.
+- F31.json — ADV: status supplied as 301/307 → UNEXPECTED_REDIRECT, no
+  Location retained, no second send.
+- F32.json — ADV: DNS/connect/TLS failures NOT_SENT; header/body inactivity
+  after SENT and uncertain-write deadline UNKNOWN. No received bytes invented.
+- F37.json — ADV: sizing template; tests fill request to 1 MiB, response to
+  4 MiB, answer to 1 MiB UTF-8, maximizing answer escaping within the shared
+  response budget and asserting the actual full record stays ≤16 MiB.
+- F38.json — ADV: prohibited parameter/router/variant → local
+  CONFIGURATION_REJECTED before any credential, transport, clock or id access.
+
+F33–F35 are also reused end to end, including a transport SECRET_EXPOSURE
+outcome with no retained body but observed received length. F36 expands as above.
+All F01–F27/F33–F36 response fixtures are exercised through invoke as well.

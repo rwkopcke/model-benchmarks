@@ -1,4 +1,4 @@
-"""Pure OpenRouter request preparation and response normalization.
+"""OpenRouter invocation with pure request preparation and normalization.
 
 The injected dependencies are stored, never consulted during preparation.
 Only an explicit frozen model allowlist authorizes requested model identities.
@@ -20,21 +20,32 @@ from model_benchmarks.adapter import (
     MAX_ERROR_BODY_BYTES,
     MAX_REQUEST_BODY_BYTES,
     MAX_SUCCESS_BODY_BYTES,
+    SIMULATED_ELAPSED_REASON,
     AdapterFailure,
     AuthorizationSource,
+    ChargeStatus,
     CostBasis,
     ExchangeFinding,
     FailureCategory,
+    Fidelity,
     IdentityMatch,
     IdentityObservation,
     ModelRequest,
     ModelTransport,
+    TimingSource,
+    TransportFailureCategory,
+    TransportOutcome,
     TransportRequest,
+    TransportTiming,
     _validated_aliases,
     compare_identity,
 )
 from model_benchmarks.adapter import ResponseClassification as Classification
-from model_benchmarks.errors import RecordError
+from model_benchmarks.credentials import (
+    BearerCredential,
+    CredentialFormatError,
+)
+from model_benchmarks.errors import CredentialError, RecordError
 from model_benchmarks.exchange import (
     AdapterResult,
     ExchangeRequest,
@@ -43,6 +54,8 @@ from model_benchmarks.exchange import (
     RequestHeader,
     ResponseHeader,
     answer_fields,
+    build_exchange,
+    dump_exchange,
 )
 from model_benchmarks.jsonio import (
     JSONValue,
@@ -285,7 +298,7 @@ class PreparedRequest:
 
 
 class OpenRouterAdapter:
-    """Request-side ModelAdapter skeleton. No invocation I/O is implemented."""
+    """One explicit request, ephemeral authorization, and safe exchange evidence."""
 
     adapter_id = "openrouter"
 
@@ -400,7 +413,171 @@ class OpenRouterAdapter:
         )
 
     def invoke(self, request: ModelRequest) -> AdapterResult:
-        raise NotImplementedError("OpenRouter invocation is deferred to M2c-3")
+        """Raise fixed local/programming errors; return observed failure evidence.
+
+        Re-raise outside handlers, clearing even an ambient caller's exception
+        context. Never let injected dependencies attach secret diagnostics.
+        """
+        error: BaseException
+        try:
+            return self._invoke(request)
+        except ConfigurationRejectedError:
+            error = ConfigurationRejectedError("request")
+        except RequestTooLargeError:
+            error = RequestTooLargeError()
+        except KeyboardInterrupt:
+            error = KeyboardInterrupt("OpenRouter invocation interrupted")
+        except SystemExit:
+            error = SystemExit("OpenRouter invocation terminated")
+        except GeneratorExit:
+            error = GeneratorExit("OpenRouter invocation closed")
+        except BaseException:
+            error = RecordError("OpenRouter invocation failed", "invoke")
+        try:
+            raise error from None
+        finally:
+            error.__context__ = None
+
+    def _invoke(self, request: ModelRequest) -> AdapterResult:
+        prepared = self.prepare_request(request)
+        mono_start = self._monotonic()
+        started_at = self._wall()
+        authorization = None
+        secret = b""
+        # Snapshot validated token bytes once: transport and normalizer must
+        # see the same credential even if a structural source is stateful.
+        try:
+            source = self._credential_source
+            # The source is a trusted injected structural dependency. Keep its
+            # callable-result narrowing explicit for both independent checkers.
+            credential: object = source() if callable(source) else source
+            name, header = cast(AuthorizationSource, credential).authorization_header()
+            if (
+                type(name) is not str
+                or name.lower() != "authorization"
+                or type(header) is not bytes
+                or not header.startswith(b"Bearer ")
+            ):
+                raise CredentialFormatError("invalid authorization", "credential")
+            authorization = BearerCredential.from_token_bytes(header[7:])
+            secret = header[7:]
+        except CredentialError:
+            # Catch the stable family, not leaf identities that can be replaced
+            # by a reloaded credential implementation. Never copy diagnostics.
+            pass
+        outcome = None
+        transport_offset = 0
+        if authorization is not None:
+            # Include decoded prompt/configuration: JSON escaping can hide the
+            # key in raw outgoing bytes. No unsafe request is sent or returned.
+            if _secret_in(
+                [
+                    prepared.request.body,
+                    prepared.request.to_json_obj(),
+                    prepared.requested.to_json_obj(),
+                    request.assignment_text,
+                    loads_strict(prepared.request.body),
+                ],
+                secret,
+            ):
+                raise ConfigurationRejectedError("request")
+            transport_offset = max(0, self._monotonic() - mono_start)
+            outcome = self._transport.send(
+                prepared.transport_request, authorization=authorization
+            )
+        mono_end = self._monotonic()
+        finished_at = self._wall()
+        source_kind = (
+            TimingSource.MEASURED if outcome is None else outcome.timing.source
+        )
+        elapsed_ns = max(0, mono_end - mono_start)
+        phases = () if outcome is None else outcome.timing.phases
+        if outcome is not None and source_kind is TimingSource.SIMULATED:
+            elapsed_ns = outcome.timing.elapsed_ns
+        else:
+            phases = tuple(
+                (phase, offset + transport_offset) for phase, offset in phases
+            )
+        timing = TransportTiming(
+            source=source_kind,
+            started_at=started_at,
+            finished_at=finished_at,
+            elapsed_ns=elapsed_ns,
+            phases=phases,
+        )
+        limit = prepared.requested.output_token_limit
+        assert limit is not None
+        evidence = _invocation_evidence(
+            outcome,
+            requested_model=prepared.requested.model,
+            limit=limit,
+            secret=secret,
+            aliases=self._aliases,
+        )
+        findings = set(evidence.findings)
+        if source_kind is TimingSource.SIMULATED:
+            findings.add(ExchangeFinding.SIMULATED_TIMING)
+        if outcome is not None:
+            findings.update(outcome.findings)
+        body: bytes | None = None
+        fidelity = Fidelity.ABSENT
+        if evidence.withhold_body:
+            fidelity = Fidelity.WITHHELD
+        elif outcome is not None and outcome.status is not None:
+            body = outcome.body
+            fidelity = Fidelity.EXACT if outcome.body_complete else Fidelity.TRUNCATED
+            if fidelity is Fidelity.TRUNCATED:
+                findings.add(ExchangeFinding.RESPONSE_BODY_TRUNCATED)
+        record = build_exchange(
+            exchange_id=self._ids(),
+            adapter=self.adapter_id,
+            requested_model=prepared.requested.model,
+            requested_provider=prepared.requested.provider,
+            configuration_fingerprint=request.configuration_fingerprint,
+            prompt_sha256=request.prompt_sha256,
+            assignment_fingerprint=request.assignment_fingerprint,
+            benchmark_fingerprint=request.benchmark_fingerprint,
+            output_token_limit=limit,
+            parameters=prepared.requested.parameters,
+            routing=prepared.requested.routing,
+            request_body=prepared.request.body,
+            request_host=prepared.request.host,
+            request_port=prepared.request.port,
+            request_path=prepared.request.path,
+            request_method=prepared.request.method,
+            request_headers=tuple((h.name, h.value) for h in prepared.request.headers),
+            response_status=None if outcome is None else outcome.status,
+            response_headers=tuple((h.name, h.value) for h in evidence.headers),
+            response_fidelity=fidelity,
+            response_body=body,
+            response_received_len=0 if outcome is None else outcome.received_len,
+            normalized=evidence.normalized,
+            identity=evidence.identity,
+            usage=evidence.tokens,
+            cost=evidence.cost,
+            cost_basis=evidence.cost_basis,
+            timing=timing,
+            failure=evidence.failure,
+            findings=tuple(sorted(findings, key=lambda item: item.value)),
+        )
+        encoded = dump_exchange(record)
+        # Also scan decoded fields: Base64 body evidence and JSON escapes must
+        # not defeat the final publication barrier. Fail closed without bytes.
+        if secret and (
+            _secret_in(encoded, secret) or _secret_in(record.to_json_obj(), secret)
+        ):
+            raise RecordError("unsafe exchange evidence", "exchange")
+        elapsed = (
+            Measurement.unavailable(Unit.NANOSECONDS, SIMULATED_ELAPSED_REASON)
+            if source_kind is TimingSource.SIMULATED
+            else Measurement(
+                unit=Unit.NANOSECONDS,
+                status=MeasurementStatus.MEASURED,
+                value=elapsed_ns,
+                source="injected monotonic clock",
+            )
+        )
+        return AdapterResult.from_exchange(encoded, elapsed=elapsed)
 
 
 # Response helpers consume untrusted provider data, never provider diagnostics.
@@ -849,6 +1026,75 @@ def _withheld(
         findings=(ExchangeFinding.RESPONSE_BODY_WITHHELD,),
         headers=(),
         withhold_body=True,
+    )
+
+
+def _invocation_evidence(
+    outcome: TransportOutcome | None,
+    *,
+    requested_model: str,
+    limit: int,
+    secret: bytes,
+    aliases: Mapping[str, frozenset[str]],
+) -> ResponseNormalization:
+    """Map transport evidence without inventing delivery/charge observations."""
+    if outcome is not None and outcome.failure is None:
+        assert outcome.status is not None
+        return normalize_response(
+            status=outcome.status,
+            headers=outcome.headers,
+            body=outcome.body,
+            body_complete=outcome.body_complete,
+            requested_model=requested_model,
+            output_token_limit=limit,
+            known_secret=secret,
+            aliases=aliases,
+        )
+    category = FailureCategory.CREDENTIAL_UNAVAILABLE
+    status = None
+    charge = ChargeStatus.NOT_SENT
+    headers: tuple[ResponseHeader, ...] = ()
+    withheld = False
+    if outcome is not None:
+        assert outcome.failure is not None
+        category = FailureCategory(outcome.failure.category.value)
+        status = outcome.status
+        charge = outcome.failure.charge_status
+        withheld = outcome.failure.category is TransportFailureCategory.SECRET_EXPOSURE
+        # Failed/partial responses still require decoded containment, even if
+        # transport already caught raw secrets. Never normalize partial answers.
+        parsed: object = None
+        with suppress(RecordError):
+            parsed = loads_strict(outcome.body, parse_float_decimal=True)
+        withheld = withheld or _secret_in(
+            [outcome.body, outcome.headers, parsed], secret
+        )
+        if not withheld:
+            withheld = _escaped_secret_in_invalid_json(outcome.body, secret)
+        if withheld:
+            category = FailureCategory.SECRET_EXPOSURE
+        else:
+            headers = _retained_headers(outcome.headers)
+    return ResponseNormalization(
+        normalized=None,
+        failure=AdapterFailure(
+            category=category,
+            http_status=status,
+            charge_status=charge,
+            retry_after_s=_retry_seconds(headers),
+            halt_advised=category
+            in (
+                FailureCategory.CREDENTIAL_UNAVAILABLE,
+                FailureCategory.SECRET_EXPOSURE,
+            ),
+        ),
+        identity=compare_identity(requested_model, None, aliases=aliases),
+        tokens=_token_usage({}, limit, set()),
+        cost=_cost({}, set())[0],
+        cost_basis=CostBasis.UNAVAILABLE,
+        findings=(ExchangeFinding.RESPONSE_BODY_WITHHELD,) if withheld else (),
+        headers=headers,
+        withhold_body=withheld,
     )
 
 

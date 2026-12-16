@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 COMPLETE (request side only; invocation/normalization pending M2c-2/3), accepted by orchestrator; MB-M2C-002 COMPLETE (pure response normalization; invoke integration pending M2c-3), accepted by orchestrator; next M2c-3; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 COMPLETE (request side only; invocation/normalization pending M2c-2/3), accepted by orchestrator; MB-M2C-002 COMPLETE (pure response normalization; invoke integration pending M2c-3), accepted by orchestrator; MB-M2C-003 COMPLETE (scripted integration; no live evidence); M2c IMPLEMENTATION ACCEPTED; independent verification pending M2d; next M2d (tester independent verification of M2c); standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1282,9 +1282,10 @@ or live validation is authorized here.
 | M2b-2c-2 | senior-coder | COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3) | Accepted by orchestrator under MB-M2-AUTONOMOUS-001; independent tester verification deferred to the combined boundary after M2b-2c-3. |
 | M2b-2c-3 (`MB-M2B-002C-003`) | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Accepted by orchestrator after tester section-C PASS and non-blocking float-equality correction; historical findings and corrections preserved below. |
 | M2b-2c | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Combined milestone accepted by orchestrator; force-close buffered-read limitation accepted under N14 and recommended for external boundary review. |
-| M2c | senior-coder | IN PROGRESS | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. M2c-1 and M2c-2 accepted; M2c-3 pending. |
+| M2c | senior-coder | IMPLEMENTATION ACCEPTED; independent verification pending M2d | OpenRouter adapter and fixtures accepted by orchestrator; not COMPLETE until M2d passes. |
 | M2c-1 (`MB-M2C-001`) | senior-coder | COMPLETE (request side only; invocation/normalization pending M2c-2/3) | Accepted by orchestrator; independent tester verification deferred to M2d. Next: M2c-2 (response normalization). |
 | M2c-2 (`MB-M2C-002`) | senior-coder | COMPLETE (pure response normalization; invoke integration pending M2c-3) | Accepted by orchestrator; independent verification deferred to M2d. Next: M2c-3. |
+| M2c-3 (`MB-M2C-003`) | senior-coder | COMPLETE (scripted integration; no live evidence) | Accepted by orchestrator; M2c independent verification pending M2d. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
 | M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
 
@@ -4122,3 +4123,251 @@ or verification gate reruns performed for this acceptance update.
 ### Next action
 
 M2c-3.
+
+## MB-M2C-003 — M2c-3 OpenRouter invocation integration
+
+Status: **COMPLETE (scripted integration; no live evidence)**. Accepted by
+orchestrator; M2c implementation accepted, independent verification pending M2d.
+Original submission and verification history follows.
+
+- Agent: senior-coder; configured GPT-6.1 Sol, `openai-direct/gpt-6.1-sol`;
+  override none; runtime model not independently verified. No delegation.
+- Authorization: MB-M2-AUTONOMOUS-001, bounded MB-M2C-003 and two explicit
+  orchestrator clarifications described below. M2c-2 accepted checkpoint:
+  **30cb1be**, created by orchestrator. Reverified clean initial tree on
+  `benchmark-harness-development`, HEAD 30cb1be; **2066 passed in 20.33 s**.
+  Lock hash unchanged, results empty; no starting-state discrepancy.
+- Initial contract inspection identified no persistent send-state field. Stopped
+  without editing; orchestrator clarified that only charge status survives,
+  explicitly sanctioning SENT/UNCERTAIN information loss under the existing
+  architecture paragraph. No schema change. M5/M6 must not infer send state
+  from UNKNOWN; future persistence requires a versioned schema change.
+- A second scope stop identified the existing obsolete invoke-stub assertion.
+  Orchestrator explicitly authorized **only** that test replacement in
+  `tests/test_openrouter_request.py`. Exact change: renamed
+  `test_source_object_and_unimplemented_invoke` to
+  `test_source_object_preparation_consults_no_dependencies`; replaced the
+  NotImplementedError context/assertion and `protocol.invoke(request())` with
+  `assert deps.calls == []`. Existing construction, validation, preparation and
+  dependency-tracking fixture remain unchanged; no other edits in that file.
+- Changed files: `src/model_benchmarks/openrouter.py`, new
+  `tests/test_openrouter_invoke.py`, the single authorized request-test edit,
+  eight new descriptors/templates under `tests/fixtures/openrouter/` and its
+  README, `docs/architecture.md`, this ledger. Existing common modules, response
+  tests, earlier response fixtures, configuration/dependencies and lock untouched.
+
+### Implementation, decisions and hand-off
+
+- `OpenRouterAdapter.invoke(ModelRequest) -> AdapterResult` now prepares first,
+  then acquires/validates a credential, sends at most once, normalizes successful
+  transport responses and constructs a canonical exchange. No retry/redirect
+  follow, external call, storage publication or trial integration added.
+- Local CONFIGURATION_REJECTED / REQUEST_TOO_LARGE continue to **raise** existing
+  typed fixed errors before all dependencies. Invalid/unrepresentable requests
+  cannot safely produce complete request evidence; this follows the existing
+  validation/SimulatedAdapter raising precedent. CredentialError-family failures
+  (including CredentialUnavailableError / CredentialFormatError) instead return
+  CREDENTIAL_UNAVAILABLE/NOT_SENT with valid prepared request, ABSENT response
+  and no credential diagnostics; no send. Credential unavailability advises halt.
+- Snapshot the validated Bearer token once into a local immutable ephemeral
+  credential so transport and normalizer see identical bytes, even if the
+  injected accessor is stateful. Do not retain it on self, results or logs.
+- Outgoing raw body/non-secret headers, decoded prompt/request and requested
+  evidence are scanned before send. Exact known-secret hit **raises local
+  CONFIGURATION_REJECTED without sending/returning request evidence**; the
+  existing request group cannot represent withheld body, and sending a key to
+  the candidate would be unsafe. Authorization never enters that group.
+- All transport categories map by existing enum value. Preserve charge status:
+  NOT_SENT iff transport state NOT_SENT; UNCERTAIN/SENT → UNKNOWN, never REPORTED
+  for transport failures. Preserve status/received_len, invent no evidence.
+  Status-less failures are ABSENT; observed complete bodies EXACT; observed
+  incomplete prefixes TRUNCATED (even empty unread prefixes) with truncation
+  finding. SECRET_EXPOSURE overrides with WITHHELD/body None/headers empty,
+  observed length and RESPONSE_BODY_WITHHELD. Failed/partial bodies also get
+  raw/decoded/invalid-JSON-string/header scans; never normalize partial answers.
+  Merge CA_ENVIRONMENT_OVERRIDE on success/failure. Retain only safe N18 headers.
+- Adapter clocks bracket credential/transport work after preparation; monotonic
+  real elapsed MEASURED with rebased phase offsets, wall timestamps preserve
+  backward jumps. Simulated transports retain scripted duration/phases, injected
+  adapter wall timestamps, SIMULATED_TIMING and elapsed UNAVAILABLE. Without a
+  transport outcome, credential-failure timing uses the injected monotonic clock.
+  Normalization/serialization are outside this timing window. Injected id used
+  only at record construction. Existing result helper gives runtime UNAVAILABLE
+  referencing the exchange hash.
+- Existing build/dump helpers enforce actual ≤16 MiB serialization. Scan final
+  serialized bytes and decoded record fields again before constructing result.
+  Unsafe final evidence, helper failures and arbitrary dependency errors fail
+  closed with fixed sanitized RecordError and no returned record. Preserve
+  cancellation exception kinds with fixed diagnostics. Raise outside handlers
+  and clear cause/context, including ambient caller exceptions. No memory-erasure
+  or hostile-debugger guarantee.
+- A5 diagnostics: exact request 1,048,576 / response 4,194,304 / answer 1,048,576
+  bytes, maximizing answer escaping within raw-response budget. Actual canonical
+  record sizes **11,187,666** (prompt-heavy) and **13,284,413** (routing-heavy with
+  duplicated requested parameters/routing), both below 16,777,216. No valid
+  over-budget case found within the approved inputs; a lowered existing helper
+  limit additionally verifies fail-closed behavior, not a true over-budget-input
+  claim or proof of a global maximum.
+
+### Fixture and test inventory
+
+Eight new fixture files (all ADV, synthetic transport observations/templates):
+- F28-content-length.json: unread oversize → RESPONSE_TOO_LARGE.
+- F28-chunk.json: cap+1 received count → RESPONSE_TOO_LARGE, retained prefix.
+- F29.json: truncated → INCOMPLETE_BODY/TRUNCATED.
+- F30.json: gzip refusal → UNSUPPORTED_ENCODING.
+- F31.json: supplied 301/307 → UNEXPECTED_REDIRECT, Location excluded.
+- F32.json: DNS/connect/TLS NOT_SENT, sent header/body inactivity UNKNOWN,
+  uncertain write/deadline UNKNOWN.
+- F37.json: actual A5 size expansion (prompt-heavy and routing-heavy).
+- F38.json: prohibited parameter/router/variant before every dependency.
+Existing F33–F35 are reused end to end plus transport SECRET_EXPOSURE and partial
+escaped-secret outcomes; F36 expands its actual >1 MiB answer. All prior
+F01–F27 response cases are also exercised through invoke. Descriptors represent
+already-observed scripted outcomes, not a new HTTP parser or live network tests.
+
+**130 new invoke cases**, plus one authorized obsolete-test replacement:
+all response fixtures, all transport categories × all three send states,
+credential loader/accessor/format failures, outgoing body/model/slug/header
+secrets, observed lengths/fidelity, no retries, safe errors/ambient contexts/
+cancellation, final record scan and fail-closed size seam, simulated/measured
+timing/backward wall/phase rebasing, CA observation on both paths, deterministic
+byte-identical runs and strict round trips/runtime identity. Added a regression
+for the credential-module reload interaction found by the full gate below.
+
+### Actual commands and verification
+
+All final gate commands executed individually from project root, exit **0**:
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 49 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed |
+| `uv run --locked --no-sync --offline mypy` | 0 | No issues in 32 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 2196 passed in 22.42 s; no failed/skipped tests |
+
+Preflight commands, all exit 0: `git status --short --untracked-files=all`
+(initially clean); `git branch --show-current` (branch above);
+`git rev-parse --short HEAD` (30cb1be); `shasum uv.lock` (hash below);
+`ls -A results` (empty); `uv --version` (0.13.13);
+`uv run --locked --no-sync --offline python --version` (3.14.7);
+`uv check --help >/dev/null` (supported);
+`uv run --locked --no-sync --offline ruff --version` (0.17.7);
+`uv run --locked --no-sync --offline mypy --version` (2.4.1).
+The exact full pytest command above was also the initial baseline (exit 0,
+2066 passed in 20.33 s). After clarification, status/branch/HEAD rechecked, exit 0.
+
+Intermediate checks and failures (not concealed by final results):
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/openrouter.py`
+  exit 0, one reformatted; focused Ruff and mypy exit 0, 31 source files.
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/openrouter.py tests/test_openrouter_invoke.py tests/test_openrouter_request.py`
+  all runs exit 0: initially 2 reformatted/1 unchanged, subsequent runs 1
+  reformatted/2 unchanged or 3 unchanged. Request-test diff stayed scoped.
+- `uv run --locked --no-sync --offline ruff check src/model_benchmarks/openrouter.py tests/test_openrouter_invoke.py tests/test_openrouter_request.py`
+  first exit 1 (two unused test imports), subsequent exit 0 after removing them.
+- `uv run --locked --no-sync --offline pytest -q tests/test_openrouter_invoke.py tests/test_openrouter_request.py`
+  exit 0, **430 passed in 1.41 s**.
+- `uv run --locked --no-sync --offline pytest -q tests/test_openrouter_invoke.py tests/test_openrouter_request.py tests/test_openrouter_response.py`
+  exit 0, **698 passed in 2.46 s**, later **705 passed in 2.48 s**.
+- Intermediate mypy exit 1: two imported helper attributes not explicitly
+  re-exported by openrouter. Tests now reference their defining exchange module.
+- Intermediate ty exit 1: callable/structural credential-source union inferred
+  object; explicit result annotation still failed ty, callable cast passed ty
+  but mypy rejected a redundant cast. Final explicit object local plus structural
+  cast at accessor passed both tools; no ignore or common-interface change.
+- First full gate: format/Ruff/mypy/ty all exit 0 (same counts as final);
+  pytest exit **1: 1 failed, 2194 passed in 22.46 s**. Malformed short Bearer
+  token escaped leaf-class catching after existing test_credentials had reloaded
+  its module. Independently established root cause: old imported factory methods
+  resolve new exception globals; the adapter's old leaf-class identities no
+  longer matched. Correction catches the stable shared CredentialError family,
+  preserving required leaf behavior and stripping diagnostics. Added direct
+  recreated-leaf regression; no existing credential test changed.
+- `uv run --locked --no-sync --offline pytest -q tests/test_credentials.py tests/test_openrouter_invoke.py tests/test_openrouter_request.py tests/test_openrouter_response.py`
+  exit 0, **850 passed in 2.73 s**, exercising reload before invocation. Entire
+  five-command gate then rerun individually with final passing evidence above.
+- `git diff -- tests/test_openrouter_request.py` exit 0: only the expressly
+  authorized 7-line diff described above. `git diff --stat` exit 0.
+
+Actual-size diagnostic (exit 0), own trusted test helpers only, no candidate code:
+
+```sh
+uv run --locked --no-sync --offline python - <<'PY'
+import runpy
+from model_benchmarks.simulation import ScriptedOutcome
+ns = runpy.run_path('tests/test_openrouter_invoke.py')
+for routing_heavy in (False, True):
+    request, body = ns['maximal_request_and_response'](routing_heavy)
+    adapter, _, _, _ = ns['setup'](ScriptedOutcome(status=200, body=body))
+    result = adapter.invoke(request)
+    print(f'routing_heavy={routing_heavy}: request={len(adapter.prepare_request(request).request.body)}, response={len(body)}, answer={len(result.response.answer.encode())}, exchange={len(result.exchange_record)}')
+PY
+```
+
+Results: request/response/answer sizes as above; exchange 11,187,666 and
+13,284,413 bytes respectively. This diagnostic preceded the credential-family
+correction; the unchanged sizing paths passed the final suite afterward.
+
+Final integrity commands (after this documentation-only ledger entry), exit 0:
+- `shasum uv.lock`: unchanged SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`.
+- `git status --short --untracked-files=all`: only authorized implementation,
+  tests/fixtures and documentation, including the explicit request-test exception.
+- `git diff --check`: clean.
+- `ls -A results`: empty.
+- `git diff --exit-code -- pyproject.toml uv.lock src/model_benchmarks/adapter.py src/model_benchmarks/exchange.py src/model_benchmarks/transport.py src/model_benchmarks/credentials.py src/model_benchmarks/simulation.py src/model_benchmarks/jsonio.py src/model_benchmarks/schema.py`:
+  no changes.
+
+No new schema/dependency/tool, installation/sync/download, real credential or
+~/.secrets access, external/API/live request, new network allowance, candidate
+execution, branch change, commit or push. Existing approved synthetic-loopback
+tests ran in the full suite; all new invoke tests use only scripted/double seams.
+No independent acceptance test was altered to mask a defect.
+
+Remaining risks: scripted integration is not provider behavior, billing/runtime
+identity verification or a hard deadline guarantee. Accepted SENT/UNCERTAIN
+information loss, conservative budget sources, optional-usage finding noise,
+derived reasoning-only flag and User-Agent version coordination remain M2d/LIVE
+review notes. No unresolved implementation blocker identified. Historical
+submission next action (superseded by acceptance below):
+orchestrator review/acceptance of M2c-3, then separately scoped independent M2d
+verification/external boundary review. Do not infer acceptance from this record.
+
+### Orchestrator acceptance — MB-M2C-003 and M2c implementation
+
+M2c status: **IMPLEMENTATION ACCEPTED; independent verification pending M2d**.
+M2c is not COMPLETE until M2d passes. The following acceptance evidence was
+supplied by the orchestrator, not independently rerun by the acceptance-note editor.
+
+The orchestrator reviewed invoke/_invoke/_invocation_evidence:
+- order: prepare → credential → outgoing-secret refusal → single send → normalize → build → final decoded record scan (fail closed);
+- the charge mapping per the architecture (send state not persisted, by design);
+- the transport SECRET_EXPOSURE and decoded partial-body containment;
+- sanitized re-raise without context.
+
+The authorized request-test change replaced only the obsolete stub test.
+
+It reran the gate:
+- format: 49 files;
+- ruff: exit 0;
+- mypy: 32 files;
+- ty: exit 0;
+- pytest: 2196 passed.
+
+Protected modules, conftest.py, uv.lock and results/ are unchanged.
+
+Clarifications issued during the task:
+- send state is not persisted (architecture ~469–476);
+- the stub test replacement was authorized.
+
+Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001.
+
+Acceptance-note editor: senior-coder, configured `openai-direct/gpt-6.1-sol`,
+override none, runtime model not verified. Ledger-only edit; history preserved.
+Verification for this edit: `git diff --check`, exit 0, clean. No other commands
+or verification gate reruns performed for this acceptance update.
+
+### Next action
+
+M2d (tester independent verification of M2c).

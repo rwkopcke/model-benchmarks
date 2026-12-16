@@ -1,0 +1,8 @@
+[
+ {"failure":"dns_failure","phase":"dns","send_state":"not_sent","charge_status":"not_sent"},
+ {"failure":"connect_failure","phase":"connect","send_state":"not_sent","charge_status":"not_sent"},
+ {"failure":"tls_failure","phase":"tls","send_state":"not_sent","charge_status":"not_sent"},
+ {"failure":"inactivity_timeout","phase":"headers_received","send_state":"sent","charge_status":"unknown"},
+ {"failure":"inactivity_timeout","phase":"body_complete","send_state":"sent","charge_status":"unknown"},
+ {"failure":"deadline_exceeded","phase":"request_sent","send_state":"uncertain","charge_status":"unknown"}
+]
