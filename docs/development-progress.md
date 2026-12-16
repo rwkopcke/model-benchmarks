@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 COMPLETE (request side only; invocation/normalization pending M2c-2/3), accepted by orchestrator; next M2c-2 (response normalization); standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 COMPLETE (request side only; invocation/normalization pending M2c-2/3), accepted by orchestrator; MB-M2C-002 COMPLETE (pure response normalization; invoke integration pending M2c-3), accepted by orchestrator; next M2c-3; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1282,8 +1282,9 @@ or live validation is authorized here.
 | M2b-2c-2 | senior-coder | COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3) | Accepted by orchestrator under MB-M2-AUTONOMOUS-001; independent tester verification deferred to the combined boundary after M2b-2c-3. |
 | M2b-2c-3 (`MB-M2B-002C-003`) | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Accepted by orchestrator after tester section-C PASS and non-blocking float-equality correction; historical findings and corrections preserved below. |
 | M2b-2c | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Combined milestone accepted by orchestrator; force-close buffered-read limitation accepted under N14 and recommended for external boundary review. |
-| M2c | senior-coder | IN PROGRESS | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. M2c-1 accepted; M2c-2/3 pending. |
+| M2c | senior-coder | IN PROGRESS | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. M2c-1 and M2c-2 accepted; M2c-3 pending. |
 | M2c-1 (`MB-M2C-001`) | senior-coder | COMPLETE (request side only; invocation/normalization pending M2c-2/3) | Accepted by orchestrator; independent tester verification deferred to M2d. Next: M2c-2 (response normalization). |
+| M2c-2 (`MB-M2C-002`) | senior-coder | COMPLETE (pure response normalization; invoke integration pending M2c-3) | Accepted by orchestrator; independent verification deferred to M2d. Next: M2c-3. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
 | M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
 
@@ -3962,3 +3963,162 @@ or verification gate reruns performed for this acceptance update.
 ### Next action
 
 M2c-2 (response normalization).
+
+## MB-M2C-002 — M2c-2 pure OpenRouter response normalization
+
+Status: **COMPLETE (pure response normalization; invoke integration pending M2c-3)**.
+Accepted by orchestrator; original submission and verification history follows.
+
+- Agent: senior-coder; configured model GPT-6.1 Sol,
+  `openai-direct/gpt-6.1-sol`; override none; actual runtime model not verified.
+- Authorization: MB-M2-AUTONOMOUS-001, bounded MB-M2C-002 assignment; no delegation.
+- M2c-1 accepted checkpoint: **9ee53fd**, created by orchestrator. Initial clean
+  tree, branch `benchmark-harness-development`, HEAD and baseline reverified:
+  **1799 passed in 20.07 s**. No discrepancy. After conversation continuation,
+  branch/HEAD/hash were rechecked; only this task's expected changes existed.
+- Changed: `src/model_benchmarks/openrouter.py`, new
+  `tests/test_openrouter_response.py`, 38 response fixtures plus README under
+  `tests/fixtures/openrouter/`, `docs/architecture.md`, this ledger. Existing
+  request tests and common types/modules unchanged; invoke remains its stub.
+- Interface: pure keyword-only `normalize_response(status, headers, body,
+  body_complete, requested_model, output_token_limit, known_secret, aliases=None)`
+  returning frozen repr-hidden ResponseNormalization. Existing normalized/failure,
+  identity, tokens/cost/cost_basis, findings and headers are reusable by M2c-3;
+  withhold_body requires dropping original body/header evidence. reasoning_only
+  derives from existing evidence, not a new persistent enum/schema field.
+- Decisions recorded in the M2c-2 architecture subsection: rule-5 envelope
+  validation after rules 2–4; require content presence; reject non-text parts and
+  malformed tool_calls/refusal/finish types; unknown finish indeterminate;
+  other 5xx SERVER_ERROR, other unlisted statuses PROTOCOL_ERROR; malformed
+  non-200 JSON does not override status; recognize only documented error_type
+  enums and explicitly named openrouter_in_flight_budget source (unknown safe
+  sources retained without inference); budget before refusal on 403.
+- Retry-After aware HTTP-date retained without clock conversion; duplicates
+  yield no numeric advice. Invalid token parents invalidate subsets, total
+  mismatch only flags, above-limit completion retained. BYOK cost unavailable;
+  malformed is_byok invalidates cost; signed zero normalized without rounding.
+  Safe identity via existing validators; mismatch not failure. Reasoning UTF-8
+  byte length prefers reasoning, otherwise sums reasoning.text detail bytes.
+- N16 raw/decoded/header/extracted scans include joined content before size
+  dropping; malformed JSON string-token fallback catches escaped secrets.
+  Exposure clears response text/accounting/headers and signals withholding.
+  No provider error diagnostics copied; candidate key-pattern resemblance allowed.
+  Existing answer_fields enforces actual 1 MiB, without truncation.
+- Fixture inventory: F01 full; F02 optional missing; F03 exact Decimal; F04 zero;
+  F05 subsets/reasoning; F06 mismatch; F07 alias; F08 empty; F09 reasoning-only;
+  F10 partial length; F11 filter; F12 refusal; F13 403 refusal; F14 tools;
+  F15 auth; F16 credit/in-flight; F17 budget; F18 rate; F19 unavailable;
+  F20 top error; F21 choice error; F22 unknown finish; F23 malformed/NaN/
+  duplicate/invalid UTF-8; F24 empty/two/wrong-type choices; F25 invalid tokens;
+  F26 negative cost; F27 BYOK; F33 raw secret; F34 escaped secret; F35 error/
+  header secrets; F36 oversized answer. README labels every file DOC/ADV and
+  expected outcome. Invalid UTF-8 is hex-decoded; F36's compact template is
+  expanded into actual 1,048,577-byte answer content before normalization.
+- Tests: **267 new cases** with literal independent expectations: all precedence
+  rules/interactions, envelope/content shapes, every HTTP row/default/status-code
+  conflict, token integer/subset/total/limit boundaries, exact Decimal/low-context
+  precision/zero/BYOK, strict parser limits, identity safety/aliases, reasoning
+  shapes, N18 bounds/dates/duplicates, raw/escaped/joined/oversized secrets,
+  malformed-JSON containment, fixed unchained contract errors, repr safety,
+  1 MiB and +1 ASCII/multibyte boundaries, incomplete bodies and repeatable
+  no-I/O/no-clock processing. No independent acceptance tests changed.
+
+### Actual verification and commands
+
+All final gate commands executed individually from the root, exit **0**:
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 48 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed |
+| `uv run --locked --no-sync --offline mypy` | 0 | No issues in 31 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 2066 passed in 20.28 s; no failed/skipped tests |
+
+Preflight, all exit 0: `git status --short --untracked-files=all` (initially
+empty); `git branch --show-current` (branch above); `git rev-parse --short HEAD`
+(9ee53fd); `shasum uv.lock` (hash below); `ls -A results` (empty);
+`uv --version` (0.13.13); `uv run --locked --no-sync --offline python --version`
+(3.14.7); `uv check --help >/dev/null` (supported);
+`uv run --locked --no-sync --offline ruff --version` (0.17.7);
+`uv run --locked --no-sync --offline mypy --version` (2.4.1).
+Baseline used the exact full pytest command above (exit 0, 1799 passed).
+
+Intermediate checks, retained for evidence:
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/openrouter.py`
+  exit 0 (1 reformatted); focused Ruff initially exit 1 (import order/SIM102),
+  mypy initially exit 1 (redundant cast/inferred narrow category union).
+  Corrected imports, combined condition and explicit union annotation.
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/openrouter.py tests/test_openrouter_response.py`
+  exit 0 (2 reformatted, final rerun 1 reformatted/1 unchanged).
+- `uv run --locked --no-sync --offline ruff check src/model_benchmarks/openrouter.py tests/test_openrouter_response.py`
+  initially exit 1 (test import ordering), final exit 0 (all passed).
+- `uv run --locked --no-sync --offline mypy` intermediate exit 1, sole test
+  no-any-return error; added explicit typed cast to synthetic fixture load.
+  Intermediate independent ty command above exit 0.
+- `uv run --locked --no-sync --offline pytest -q tests/test_openrouter_response.py`
+  first exit 0 (250 passed in 0.25 s), final exit 0 (267 passed in 0.25 s).
+  No functional test failure occurred; added adversarial coverage before gate.
+
+Integrity commands: `shasum uv.lock` exit 0,
+SHA-1 `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`; `git diff --check` exit 0,
+clean; `ls -A results` exit 0, empty;
+`git status --short --untracked-files=all` exit 0, only authorized task files;
+`git diff --exit-code -- pyproject.toml uv.lock src/model_benchmarks/adapter.py src/model_benchmarks/exchange.py src/model_benchmarks/transport.py src/model_benchmarks/credentials.py src/model_benchmarks/simulation.py src/model_benchmarks/jsonio.py src/model_benchmarks/schema.py`
+exit 0, no changes. Ledger was appended after the functional gate; final
+integrity/status checks repeated afterward.
+
+No installs/sync/downloads, real credentials, external/API/live calls, new
+socket use, candidate execution, commits, pushes, branch changes or invoke
+integration. The required existing full suite includes its already-approved
+synthetic loopback tests; the new response tests have no sockets.
+
+Remaining risks: no live provider semantics, billing or runtime-model identity
+verified. Conservative budget-source vocabulary is deliberately limited to the
+frozen reference, not guessed provider enums. Existing User-Agent metadata vs
+transport hard-coded-version risk remains unchanged. No blocker identified.
+Historical submission next action (superseded by acceptance below):
+orchestrator review/acceptance and M2c-3 integration assignment; M2d
+independent verification remains separate. M2c-3 must map transport failures,
+retain actual fidelity/length/timing, honor withholding, contain outgoing/full
+exchange secrets, and implement F28–F32/F37 and full invocation fixtures.
+
+### Orchestrator acceptance — MB-M2C-002
+
+The following acceptance evidence was supplied by the orchestrator, not
+independently rerun by the acceptance-note editor.
+
+The orchestrator reviewed normalize_response and its helpers:
+- strict Decimal parse;
+- the 1–12 precedence;
+- the HTTP table;
+- N9/N10 tokens;
+- N11 cost;
+- A6 identity;
+- N18 headers;
+- N16 raw, decoded, invalid-JSON-string, header and extracted-field scans, with whole-body withholding.
+
+It reran the gate:
+- format: 48 files;
+- ruff: exit 0;
+- mypy: 31 files;
+- ty: exit 0;
+- pytest: 2066 passed.
+
+Protected modules, uv.lock and results/ are unchanged. Independent verification is deferred to M2d.
+
+Non-blocking notes for M2d/LIVE:
+- 403 is classified BUDGET_LIMIT only for the one named limit_source (openrouter_in_flight_budget); other sources → PERMISSION_DENIED. Both advise halt. Real budget limit_source values are LIVE.
+- Error responses without usage carry TOKEN_ACCOUNTING_INVALID (consistent with N9, but noisy).
+- The reasoning-only flag is derived, not persisted as a finding.
+
+Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001.
+
+Acceptance-note editor: senior-coder, configured `openai-direct/gpt-6.1-sol`,
+override none, runtime model not verified. Ledger-only edit; history preserved.
+Verification for this edit: `git diff --check`, exit 0, clean. No other commands
+or verification gate reruns performed for this acceptance update.
+
+### Next action
+
+M2c-3.

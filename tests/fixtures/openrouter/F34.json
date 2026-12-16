@@ -1,0 +1,1 @@
+{"object":"chat.completion","created":1,"model":"example/model","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"\u0073\u0079\u006e\u0074\u0068\u0065\u0074\u0069\u0063\u002d\u006f\u006e\u006c\u0079\u002d\u0074\u006f\u006b\u0065\u006e\u002d\u0030\u0031\u0032\u0033\u0034\u0035\u0036\u0037\u0038\u0039"}}]}

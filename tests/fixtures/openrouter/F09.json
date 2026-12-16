@@ -1,0 +1,1 @@
+{"object":"chat.completion","created":1,"model":"example/model","choices":[{"index":0,"finish_reason":"length","message":{"role":"assistant","content":"","reasoning_details":[{"type":"reasoning.text","text":"thinking"}]}}],"usage":{"completion_tokens":16,"completion_tokens_details":{"reasoning_tokens":16}}}

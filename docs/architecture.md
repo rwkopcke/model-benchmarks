@@ -1430,3 +1430,77 @@ pins its own User-Agent version to 0.1.0: current compatibility is tested, but a
 future package-version change needs an authorized transport update. No existing
 module was changed for M2c-1. All validation/building is pure, with no credential,
 clock, identifier, environment or transport access.
+
+### M2c-2 pure response side — MB-M2C-002
+
+Status: **READY FOR VERIFICATION**, not integration or live evidence. M2c-1
+was accepted by the orchestrator and checkpointed at `9ee53fd`; its earlier
+submission status above is historical.
+
+`normalize_response(*, status, headers, body, body_complete, requested_model,
+output_token_limit, known_secret, aliases=None) -> ResponseNormalization` is
+pure: no I/O, clock, transport, credential loading or dependency calls. Headers
+use `TransportOutcome.headers`' sequence of string pairs; the body is bytes.
+The caller supplies trusted request configuration and frozen aliases, and an
+opaque nonempty known-secret byte value which is never stored in the result.
+The frozen, repr-hidden result contains existing `NormalizedBlock` or
+`AdapterFailure`, `IdentityObservation`, `TokenUsage`, `CostRecord`, `CostBasis`,
+closed-enum findings, filtered `ResponseHeader`s and `withhold_body`.
+`reasoning_only` is derived from OUTPUT_LIMITED, empty retained content and
+reported reasoning tokens >0; it adds no persistent schema field.
+
+Response decisions implementing the frozen reference:
+
+- Strict Decimal JSON parsing uses N7's existing loader, including all its
+  safety limits and the existing success/error body caps. Rule 5 validates the
+  required envelope after rules 2–4, preserving their explicit precedence.
+  Missing content is invalid; null content is empty. Text-array parts join
+  without a separator; any non-text/malformed part is a protocol error, never
+  silently discarded candidate material. Malformed optional tool_calls/refusal
+  or non-string non-null finish_reason is also a rule-5 error. Unknown safe
+  finish tokens remain INDETERMINATE; unsafe tokens are not retained.
+- Non-200 HTTP status wins even if the error body cannot be parsed. Other 5xx
+  map to SERVER_ERROR; other unlisted statuses map to PROTOCOL_ERROR. Only
+  `refusal` and `content_policy_violation` are recognized error_type values.
+  Only the budget source explicitly named in the reference,
+  `openrouter_in_flight_budget`, establishes BUDGET_LIMIT on 403; safe unknown
+  sources are preserved but not inferred from names or message text. Budget
+  evidence precedes refusal on 403. Provider diagnostics/flagged_input are
+  never copied. Incomplete bodies produce INCOMPLETE_BODY (after containment).
+- Invalid/missing token counts become unavailable with a finding; invalid
+  parents also make their subsets unavailable. Total mismatch only adds a
+  finding; completion above the requested limit remains reported. BYOK makes
+  actual cost unavailable; malformed supplied is_byok also invalidates cost.
+  Decimal zero's sign is removed without rounding to satisfy existing M1 money
+  validation; valid zero stays reported. No estimate or billing reconciliation.
+- Provider/model/id safety uses existing identity validators and alias comparison.
+  Mismatch remains evidence, not failure. Reasoning presence/UTF-8 byte length
+  prefers message.reasoning; otherwise sums reasoning.text detail bytes, without
+  another complete reasoning copy. Unknown/encrypted details have no text length.
+- N18 header bounds/allowlist apply. Retry-After integer seconds through 86400
+  are retained; timezone-aware HTTP-date is retained verbatim with no numeric
+  delay, because conversion needs a clock. Duplicate fields yield no numeric
+  recommendation. No retry is performed; halt advice remains evidence only.
+- N16 scans raw bytes, decoded keys/values, incoming header names/values,
+  joined content before size dropping, and extracted evidence. On strict parse
+  failure, JSON string-token decoding still detects escaped secrets without
+  legitimizing malformed JSON. Exposure clears extracted response data and
+  headers and returns SECRET_EXPOSURE/RESPONSE_BODY_WITHHELD/withhold_body=True.
+  Key-pattern resemblance alone never rejects candidate answer content.
+- Existing `answer_fields` enforces the actual 1 MiB UTF-8 boundary: oversized
+  answers are absent/incomplete with ANSWER_TOO_LARGE, never truncated copies.
+
+Fixtures cover response-side F01–F27 and F33–F36 with documented variants,
+DOC/ADV labels and literal expected outcomes. F23 invalid UTF-8 uses a hex
+representation decoded by tests; F36 is a documented compact template expanded
+to an actual 1,048,577-byte answer before normalization. These are simulations,
+not provider guarantees. No common schema/module was changed.
+
+M2c-3 must map transport failures first, supply received status/headers/body and
+known secret, translate NormalizedBlock to existing NormalizedInput fields, and
+construct the full exchange/AdapterResult with actual timing, delivery, lengths
+and fidelity. `withhold_body=True` requires discarding all original body/header
+evidence. N16 outgoing/request/exchange publication containment remains its
+responsibility, as do runtime_model UNAVAILABLE evidence and any final record
+size enforcement. F28–F32, full-record F37 and invocation/integration remain
+deferred; `invoke()` is still the untouched stub. No API call was made.

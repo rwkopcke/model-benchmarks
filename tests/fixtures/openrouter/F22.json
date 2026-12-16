@@ -1,0 +1,1 @@
+{"object":"chat.completion","created":1,"model":"example/model","unknown":{"arbitrary":[1,2,3]},"choices":[{"index":0,"finish_reason":"new_finish","message":{"role":"assistant","content":"answer"}}]}

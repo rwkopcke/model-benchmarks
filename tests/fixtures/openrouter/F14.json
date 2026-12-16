@@ -1,0 +1,1 @@
+{"object":"chat.completion","created":1,"model":"example/model","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"answer","tool_calls":[{"id":"tool-1"}],"refusal":"also refused"}}]}

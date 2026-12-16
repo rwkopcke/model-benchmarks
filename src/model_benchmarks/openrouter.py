@@ -1,40 +1,65 @@
-"""Pure OpenRouter request preparation; invocation is deferred to M2c-3.
+"""Pure OpenRouter request preparation and response normalization.
 
 The injected dependencies are stored, never consulted during preparation.
 Only an explicit frozen model allowlist authorizes requested model identities.
 """
 
+import json
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
+from email.utils import parsedate_to_datetime
 from importlib.metadata import version
 from typing import Final, cast
 
 from model_benchmarks.adapter import (
+    MAX_ERROR_BODY_BYTES,
     MAX_REQUEST_BODY_BYTES,
+    MAX_SUCCESS_BODY_BYTES,
+    AdapterFailure,
     AuthorizationSource,
+    CostBasis,
+    ExchangeFinding,
     FailureCategory,
+    IdentityMatch,
+    IdentityObservation,
     ModelRequest,
     ModelTransport,
     TransportRequest,
     _validated_aliases,
+    compare_identity,
 )
+from model_benchmarks.adapter import ResponseClassification as Classification
 from model_benchmarks.errors import RecordError
 from model_benchmarks.exchange import (
     AdapterResult,
     ExchangeRequest,
     ExchangeRequested,
+    NormalizedBlock,
     RequestHeader,
+    ResponseHeader,
+    answer_fields,
 )
 from model_benchmarks.jsonio import (
     JSONValue,
     dumps_canonical,
     ensure_utf8,
     has_credential_value_pattern,
+    loads_strict,
 )
-from model_benchmarks.schema import EvidenceStatus, ModelConfiguration
+from model_benchmarks.schema import (
+    CostRecord,
+    EvidenceStatus,
+    Measurement,
+    MeasurementStatus,
+    ModelConfiguration,
+    TokenUsage,
+    Unit,
+)
 
 # Resolve installed package metadata once, not during pure validation/building.
 _USER_AGENT: Final = f"model-benchmarks/{version('model-benchmarks')}"
@@ -376,3 +401,581 @@ class OpenRouterAdapter:
 
     def invoke(self, request: ModelRequest) -> AdapterResult:
         raise NotImplementedError("OpenRouter invocation is deferred to M2c-3")
+
+
+# Response helpers consume untrusted provider data, never provider diagnostics.
+_RESPONSE_HEADERS: Final = frozenset(
+    {
+        "content-type",
+        "content-length",
+        "content-encoding",
+        "transfer-encoding",
+        "date",
+        "retry-after",
+        "x-ratelimit-limit",
+        "x-ratelimit-remaining",
+        "x-ratelimit-reset",
+    }
+)
+_JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+_ERROR_TYPES: Final = frozenset({"refusal", "content_policy_violation"})
+# This is the only budget-source enum actually named in the frozen reference.
+_BUDGET_SOURCES: Final = frozenset({"openrouter_in_flight_budget"})
+
+
+@dataclass(frozen=True, slots=True, kw_only=True, repr=False)
+class ResponseNormalization:
+    """Safe M2c-3 hand-off, not an exchange and never a copy of raw JSON.
+
+    Exactly one of normalized/failure is produced by normalize_response.
+    If withhold_body is true, discard *all* original body/header evidence.
+    Header dates are retained verbatim; no clock-dependent conversion occurs.
+    """
+
+    normalized: NormalizedBlock | None
+    failure: AdapterFailure | None
+    identity: IdentityObservation
+    tokens: TokenUsage
+    cost: CostRecord
+    cost_basis: CostBasis
+    findings: tuple[ExchangeFinding, ...]
+    headers: tuple[ResponseHeader, ...]
+    withhold_body: bool = False
+
+    @property
+    def reasoning_only(self) -> bool:
+        """Derived N10 flag; existing exchange fields retain all its inputs."""
+        return (
+            self.normalized is not None
+            and self.normalized.classification is Classification.OUTPUT_LIMITED
+            and self.normalized.answer is not None
+            and not self.normalized.answer.strip()
+            and self.tokens.reasoning.value is not None
+            and self.tokens.reasoning.value > 0
+        )
+
+
+def _mapping(value: object) -> Mapping[str, object]:
+    return cast(Mapping[str, object], value) if type(value) is dict else {}
+
+
+def _secret_in(value: object, secret: bytes) -> bool:
+    """Scan decoded values/keys and extracted evidence, without retaining secret."""
+    if isinstance(value, str):
+        return secret in value.encode("utf-8", errors="surrogatepass")
+    if isinstance(value, bytes):
+        return secret in value
+    if isinstance(value, Mapping):
+        return any(
+            _secret_in(key, secret) or _secret_in(item, secret)
+            for key, item in value.items()
+        )
+    if isinstance(value, (list, tuple)):
+        return any(_secret_in(item, secret) for item in value)
+    return False
+
+
+def _escaped_secret_in_invalid_json(body: bytes, secret: bytes) -> bool:
+    """Contain escaped strings even when strict parsing failed (e.g. duplicates).
+
+    This fallback decodes string tokens only, never numbers or provider objects;
+    it does not make malformed JSON acceptable to normalization.
+    """
+    for match in _JSON_STRING.finditer(body.decode("utf-8", errors="replace")):
+        with suppress(ValueError):
+            if _secret_in(json.loads(match.group()), secret):
+                return True
+    return False
+
+
+def _count(value: object) -> int | None:
+    return value if type(value) is int and 0 <= value <= 10**9 else None
+
+
+def _token_usage(
+    data: Mapping[str, object], limit: int, findings: set[ExchangeFinding]
+) -> TokenUsage:
+    usage = _mapping(data.get("usage"))
+    counts = {
+        "input": _count(usage.get("prompt_tokens")),
+        "output": _count(usage.get("completion_tokens")),
+        "cached": _count(
+            _mapping(usage.get("prompt_tokens_details")).get("cached_tokens")
+        ),
+        "reasoning": _count(
+            _mapping(usage.get("completion_tokens_details")).get("reasoning_tokens")
+        ),
+    }
+    for subset, parent in (("cached", "input"), ("reasoning", "output")):
+        child, total = counts[subset], counts[parent]
+        if child is not None and (total is None or child > total):
+            counts[subset] = None
+    total = _count(usage.get("total_tokens"))
+    if total is None or any(value is None for value in counts.values()):
+        findings.add(ExchangeFinding.TOKEN_ACCOUNTING_INVALID)
+    if (
+        total is not None
+        and counts["input"] is not None
+        and counts["output"] is not None
+        and total != counts["input"] + counts["output"]
+    ):
+        findings.add(ExchangeFinding.TOKEN_TOTAL_MISMATCH)
+    if counts["output"] is not None and counts["output"] > limit:
+        findings.add(ExchangeFinding.TOKEN_COUNT_ABOVE_LIMIT)
+
+    def measurement(name: str) -> Measurement:
+        value = counts[name]
+        return (
+            Measurement.unavailable(Unit.TOKENS, "optional token count unavailable")
+            if value is None
+            else Measurement(
+                unit=Unit.TOKENS,
+                status=MeasurementStatus.REPORTED,
+                value=value,
+                source="OpenRouter usage",
+            )
+        )
+
+    return TokenUsage(
+        input=measurement("input"),
+        output=measurement("output"),
+        cached=measurement("cached"),
+        reasoning=measurement("reasoning"),
+    )
+
+
+def _cost(
+    data: Mapping[str, object], findings: set[ExchangeFinding]
+) -> tuple[CostRecord, CostBasis]:
+    usage = _mapping(data.get("usage"))
+    actual = Measurement.unavailable(Unit.USD, "reported cost unavailable")
+    basis = CostBasis.UNAVAILABLE
+    if usage.get("is_byok") is True:
+        findings.add(ExchangeFinding.COST_EXCLUDES_UPSTREAM)
+    elif "is_byok" in usage and type(usage["is_byok"]) is not bool:
+        findings.add(ExchangeFinding.COST_INVALID)
+    else:
+        value = usage.get("cost")
+        if type(value) is int:
+            value = Decimal(value)
+        if isinstance(value, Decimal) and value.is_finite() and value >= 0:
+            # Decimal('-0') is mathematically nonnegative; the M1 money record
+            # forbids signed values, so remove only a zero's sign, not precision.
+            value = value.copy_abs() if value.is_zero() else value
+            with suppress(RecordError):
+                actual = Measurement(
+                    unit=Unit.USD,
+                    status=MeasurementStatus.REPORTED,
+                    value=value,
+                    source="OpenRouter usage.cost (USD unverified)",
+                )
+                basis = CostBasis.PROVIDER_REPORTED
+        if basis is CostBasis.UNAVAILABLE:
+            findings.add(ExchangeFinding.COST_INVALID)
+    return CostRecord(
+        actual=actual,
+        estimated=Measurement.unavailable(Unit.USD, "no frozen pricing reference"),
+    ), basis
+
+
+def _identity(
+    data: Mapping[str, object],
+    requested: str,
+    aliases: Mapping[str, frozenset[str]],
+    findings: set[ExchangeFinding],
+) -> IdentityObservation:
+    reported: str | None = None
+    provider: str | None = None
+    generation: str | None = None
+    candidate = data.get("model")
+    if type(candidate) is str:
+        with suppress(RecordError):
+            reported = compare_identity(
+                requested, candidate, aliases=aliases
+            ).reported_model
+    candidate = data.get("provider")
+    if type(candidate) is str:
+        with suppress(RecordError):
+            provider = compare_identity(
+                requested, None, reported_provider=candidate
+            ).reported_provider
+    candidate = data.get("id")
+    if type(candidate) is str:
+        with suppress(RecordError):
+            generation = compare_identity(
+                requested, None, generation_id=candidate
+            ).generation_id
+    result = compare_identity(
+        requested,
+        reported,
+        aliases=aliases,
+        reported_provider=provider,
+        generation_id=generation,
+    )
+    if provider is None:
+        findings.add(ExchangeFinding.REPORTED_PROVIDER_UNAVAILABLE)
+    if result.match is IdentityMatch.MISMATCH:
+        findings.add(ExchangeFinding.IDENTITY_MISMATCH)
+    return result
+
+
+def _retained_headers(headers: Sequence[tuple[str, str]]) -> tuple[ResponseHeader, ...]:
+    retained: list[ResponseHeader] = []
+    for name, value in headers:
+        if name.lower() not in _RESPONSE_HEADERS:
+            continue
+        if name.lower() == "retry-after":
+            if re.fullmatch(r"[0-9]{1,5}", value) is not None:
+                if int(value) > 86400:
+                    continue
+            else:
+                valid_date = False
+                with suppress(ValueError, TypeError, OverflowError):
+                    valid_date = parsedate_to_datetime(value).utcoffset() is not None
+                if not valid_date:
+                    continue
+        with suppress(RecordError):
+            header = ResponseHeader(name=name, value=value)
+            if len(retained) < 32:
+                retained.append(header)
+    return tuple(retained)
+
+
+def _retry_seconds(headers: tuple[ResponseHeader, ...]) -> int | None:
+    values = [
+        header.value for header in headers if header.name.lower() == "retry-after"
+    ]
+    # Ambiguous duplicate fields do not become a numeric retry recommendation.
+    if len(values) == 1 and re.fullmatch(r"[0-9]{1,5}", values[0]):
+        return int(values[0])
+    return None
+
+
+def _error_details(
+    data: Mapping[str, object], status: int, findings: set[ExchangeFinding]
+) -> tuple[str | None, str | None, str | None]:
+    error = _mapping(data.get("error"))
+    metadata = _mapping(error.get("metadata"))
+    error_type = metadata.get("error_type")
+    error_type = (
+        error_type if type(error_type) is str and error_type in _ERROR_TYPES else None
+    )
+    source = metadata.get("limit_source")
+    # Retain safe structured sources but classify budget only for named enums.
+    safe_source: str | None = None
+    if type(source) is str:
+        with suppress(RecordError):
+            safe_source = AdapterFailure(
+                category=FailureCategory.PROVIDER_ERROR, limit_source=source
+            ).limit_source
+    code = error.get("code")
+    safe_code: str | None = None
+    if type(code) is int:
+        if code != status:
+            findings.add(ExchangeFinding.HTTP_STATUS_CODE_MISMATCH)
+        safe_code = str(code)
+    elif type(code) is str:
+        if not (
+            len(code) <= 64
+            and code.isascii()
+            and code.isdigit()
+            and int(code) == status
+        ):
+            findings.add(ExchangeFinding.HTTP_STATUS_CODE_MISMATCH)
+        safe_code = code
+    if safe_code is not None:
+        candidate = safe_code
+        safe_code = None
+        with suppress(RecordError):
+            safe_code = AdapterFailure(
+                category=FailureCategory.PROVIDER_ERROR, provider_code=candidate
+            ).provider_code
+    return error_type, safe_source, safe_code
+
+
+def _finish_token(value: object) -> str | None:
+    if type(value) is str:
+        with suppress(RecordError):
+            return NormalizedBlock(
+                classification=Classification.INDETERMINATE, finish_reason=value
+            ).finish_reason
+    return None
+
+
+def _content(value: object) -> str | None:
+    if value is None:
+        return ""
+    if type(value) is str:
+        return value
+    if type(value) is list:
+        parts: list[str] = []
+        for part in value:
+            item = _mapping(part)
+            if item.get("type") != "text" or type(item.get("text")) is not str:
+                return None  # Never silently discard non-text candidate material.
+            parts.append(cast(str, item["text"]))
+        return "".join(parts)
+    return None
+
+
+def _reasoning(message: Mapping[str, object]) -> tuple[bool, int | None]:
+    reasoning = message.get("reasoning")
+    details = message.get("reasoning_details")
+    present = reasoning is not None or details is not None
+    if type(reasoning) is str:
+        return present, len(reasoning.encode("utf-8"))
+    if type(details) is list:
+        # Count text only, without a second full reasoning copy or JSON dump.
+        lengths = [
+            len(cast(str, item["text"]).encode("utf-8"))
+            for raw in details
+            if (item := _mapping(raw)).get("type") == "reasoning.text"
+            and type(item.get("text")) is str
+        ]
+        return present, sum(lengths) if lengths else None
+    return present, None
+
+
+def _classify_200(
+    data: Mapping[str, object], valid_model: bool
+) -> tuple[
+    Classification | None, FailureCategory | None, Mapping[str, object], str | None
+]:
+    # The order here is the provider reference's explicit first-match order.
+    if "error" in data:
+        return None, FailureCategory.PROVIDER_ERROR, {}, None
+    choices = data.get("choices")
+    if type(choices) is not list or len(choices) != 1 or type(choices[0]) is not dict:
+        return None, FailureCategory.PROTOCOL_ERROR, {}, None
+    choice = _mapping(choices[0])
+    if choice.get("finish_reason") == "error" or "error" in choice:
+        return None, FailureCategory.PROVIDER_ERROR, {}, None
+    message = _mapping(choice.get("message"))
+    content = _content(message.get("content"))
+    if (
+        data.get("object") != "chat.completion"
+        or type(data.get("created")) is not int
+        or not valid_model
+        or type(choice.get("index")) is not int
+        or choice["index"] != 0
+        or message.get("role") != "assistant"
+        or "content" not in message
+        or content is None
+        or (
+            message.get("tool_calls") is not None
+            and type(message["tool_calls"]) is not list
+        )
+        or (message.get("refusal") is not None and type(message["refusal"]) is not str)
+        or (
+            choice.get("finish_reason") is not None
+            and type(choice["finish_reason"]) is not str
+        )
+    ):
+        return None, FailureCategory.PROTOCOL_ERROR, {}, None
+    finish = choice.get("finish_reason")
+    if message.get("tool_calls") or finish == "tool_calls":
+        classification = Classification.UNEXPECTED_TOOL_CALLS
+    elif message.get("refusal"):
+        classification = Classification.REFUSAL
+    elif finish == "content_filter":
+        classification = Classification.FILTERED
+    elif finish == "length":
+        classification = Classification.OUTPUT_LIMITED
+    elif not content.strip():
+        classification = Classification.EMPTY_ANSWER
+    elif finish == "stop":
+        classification = Classification.COMPLETED
+    else:
+        classification = Classification.INDETERMINATE
+    return classification, None, message, content
+
+
+def _http_category(
+    status: int, error_type: str | None, source: str | None
+) -> tuple[Classification | None, FailureCategory | None, bool]:
+    if status == 403:
+        if source in _BUDGET_SOURCES:
+            return None, FailureCategory.BUDGET_LIMIT, True
+        if error_type == "refusal":
+            return Classification.REFUSAL, None, False
+        if error_type == "content_policy_violation":
+            return Classification.FILTERED, None, False
+        return None, FailureCategory.PERMISSION_DENIED, True
+    if status == 402:
+        return (
+            None,
+            FailureCategory.CREDIT_LIMIT,
+            source != "openrouter_in_flight_budget",
+        )
+    categories = {
+        400: FailureCategory.REQUEST_REJECTED,
+        413: FailureCategory.REQUEST_REJECTED,
+        422: FailureCategory.REQUEST_REJECTED,
+        401: FailureCategory.AUTH_FAILED,
+        404: FailureCategory.NOT_FOUND_OR_NO_ROUTE,
+        408: FailureCategory.UPSTREAM_TIMEOUT,
+        524: FailureCategory.UPSTREAM_TIMEOUT,
+        429: FailureCategory.RATE_LIMITED,
+        500: FailureCategory.SERVER_ERROR,
+        502: FailureCategory.PROVIDER_UNAVAILABLE,
+        503: FailureCategory.PROVIDER_UNAVAILABLE,
+        529: FailureCategory.PROVIDER_UNAVAILABLE,
+    }
+    category = categories.get(
+        status,
+        FailureCategory.SERVER_ERROR
+        if status >= 500
+        else FailureCategory.PROTOCOL_ERROR,
+    )
+    if 300 <= status <= 399:
+        category = FailureCategory.UNEXPECTED_REDIRECT
+    return None, category, status == 401
+
+
+def _withheld(
+    status: int, identity: IdentityObservation, limit: int
+) -> ResponseNormalization:
+    return ResponseNormalization(
+        normalized=None,
+        failure=AdapterFailure(
+            category=FailureCategory.SECRET_EXPOSURE,
+            http_status=status,
+            halt_advised=True,
+        ),
+        identity=identity,
+        tokens=_token_usage({}, limit, set()),
+        cost=_cost({}, set())[0],
+        cost_basis=CostBasis.UNAVAILABLE,
+        findings=(ExchangeFinding.RESPONSE_BODY_WITHHELD,),
+        headers=(),
+        withhold_body=True,
+    )
+
+
+def normalize_response(
+    *,
+    status: int,
+    headers: Sequence[tuple[str, str]],
+    body: bytes,
+    body_complete: bool,
+    requested_model: str,
+    output_token_limit: int,
+    known_secret: bytes,
+    aliases: Mapping[str, frozenset[str]] | None = None,
+) -> ResponseNormalization:
+    """Normalize provider evidence without I/O, clocks, or credential access.
+
+    Inputs are trusted transport-shaped scalars plus untrusted body/header text.
+    M2c-3 handles transport failures first (including SECRET_EXPOSURE), retaining
+    actual received lengths/fidelity; this function never invents those lengths.
+    """
+    if type(known_secret) is not bytes or not known_secret:
+        raise RecordError("expected nonempty known-secret bytes", "known_secret")
+    if type(status) is not int or not 100 <= status <= 599:
+        raise RecordError("expected HTTP status in 100..599", "status")
+    if type(body) is not bytes or type(body_complete) is not bool:
+        raise RecordError("invalid response body contract", "body")
+    # Outgoing containment is M2c-3's responsibility. Refuse unsafe trusted
+    # identity instead of fabricating a replacement requested model.
+    if _secret_in(requested_model, known_secret):
+        raise RecordError("unsafe requested identity", "requested_model")
+    alias_map = {} if aliases is None else aliases
+    empty_identity = compare_identity(requested_model, None, aliases=alias_map)
+    exposed = _secret_in(body, known_secret) or _secret_in(headers, known_secret)
+    parsed: object = None
+    if not exposed:
+        with suppress(RecordError):
+            parsed = loads_strict(
+                body,
+                parse_float_decimal=True,
+                max_bytes=MAX_SUCCESS_BODY_BYTES
+                if status == 200
+                else MAX_ERROR_BODY_BYTES,
+            )
+        exposed = (
+            _secret_in(parsed, known_secret)
+            if parsed is not None
+            else _escaped_secret_in_invalid_json(body, known_secret)
+        )
+
+    findings: set[ExchangeFinding] = set()
+    data = _mapping(parsed) if not exposed else {}
+    tokens = _token_usage(data, output_token_limit, findings)
+    cost, basis = _cost(data, findings)
+    if exposed:
+        return _withheld(status, empty_identity, output_token_limit)
+    retained = _retained_headers(headers)
+    identity = _identity(data, requested_model, alias_map, findings)
+    error_type, source, code = _error_details(data, status, findings)
+    message: Mapping[str, object] = {}
+    content: str | None = None
+    halt = False
+    classification: Classification | None
+    category: FailureCategory | None
+    if not body_complete:
+        classification, category = None, FailureCategory.INCOMPLETE_BODY
+    elif status == 200:
+        if parsed is None:
+            classification, category = None, FailureCategory.PROTOCOL_ERROR
+        else:
+            classification, category, message, content = _classify_200(
+                data, identity.reported_model is not None
+            )
+    else:
+        classification, category, halt = _http_category(status, error_type, source)
+    if _secret_in(content, known_secret):
+        return _withheld(status, empty_identity, output_token_limit)
+    normalized = None
+    failure = None
+    if category is not None:
+        failure = AdapterFailure(
+            category=category,
+            http_status=status,
+            error_type=error_type,
+            limit_source=source,
+            provider_code=code,
+            retry_after_s=_retry_seconds(retained),
+            halt_advised=halt,
+        )
+    else:
+        assert classification is not None
+        copy = answer_fields(content)
+        if copy.too_large:
+            findings.add(ExchangeFinding.ANSWER_TOO_LARGE)
+        present, length = _reasoning(message)
+        choices = data.get("choices")
+        choice = (
+            _mapping(choices[0]) if type(choices) is list and len(choices) == 1 else {}
+        )
+        normalized = NormalizedBlock(
+            classification=classification,
+            answer=copy.answer,
+            answer_complete=copy.answer_complete,
+            reasoning_present=present,
+            reasoning_len=length,
+            finish_reason=_finish_token(choice.get("finish_reason")),
+            native_finish_reason=_finish_token(choice.get("native_finish_reason")),
+        )
+    result = ResponseNormalization(
+        normalized=normalized,
+        failure=failure,
+        identity=identity,
+        tokens=tokens,
+        cost=cost,
+        cost_basis=basis,
+        findings=tuple(sorted(findings, key=lambda item: item.value)),
+        headers=retained,
+    )
+    # Joining text parts can create a secret absent from individual values.
+    # Scan every extracted field, not just raw/decoded input.
+    extracted = [
+        identity.to_json_obj(),
+        tokens.to_json_obj(),
+        cost.to_json_obj(),
+        None if normalized is None else normalized.to_json_obj(),
+        None if failure is None else failure.to_json_obj(),
+        [header.to_json_obj() for header in retained],
+    ]
+    if _secret_in(extracted, known_secret):
+        return _withheld(status, empty_identity, output_token_limit)
+    return result
