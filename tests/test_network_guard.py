@@ -188,6 +188,12 @@ def test_required_entry_point_inventory() -> None:
         "sendall",
         "sendto",
         "sendmsg",
+        "recv",
+        "recv_into",
+        "recvfrom",
+        "recvfrom_into",
+        "recvmsg",
+        "recvmsg_into",
         "dup",
     }
     expected = (
@@ -207,7 +213,10 @@ def test_required_entry_point_inventory() -> None:
         (c_socket, dns | {"socket", "SocketType", "socketpair", "dup", "fromshare"}),
         (socket.socket, operations),
         (ssl.SSLContext, {"wrap_socket", "wrap_bio"}),
-        (ssl.SSLSocket, operations | {"_create", "do_handshake", "write"}),
+        (
+            ssl.SSLSocket,
+            operations | {"_create", "do_handshake", "write", "read", "unwrap"},
+        ),
         (ssl.SSLObject, {"do_handshake"}),
     )
     for owner, names in expected:
@@ -453,14 +462,32 @@ def test_rejection_counts_are_thread_safe_and_sanitized() -> None:
         assert all(marker not in str(caught.value) for marker in _MARKERS)
 
 
-def test_no_permit_mechanism(pytestconfig: pytest.Config) -> None:
+def test_only_explicit_fixture_permits_loopback(pytestconfig: pytest.Config) -> None:
     tree = ast.parse(Path(guard.__file__).read_text())
     assert {node.name for node in tree.body if isinstance(node, ast.FunctionDef)} == {
         "_blocker",
         "_apply_network_guard",
         "_network_guard",
         "expect_network_blocked",
+        "_loopback_scope",
+        "loopback_network",
+        "loopback_server",
     }
+    for name in ("loopback_network", "loopback_server"):
+        explicit = next(
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == name
+        )
+        assert [ast.unparse(node) for node in explicit.decorator_list] == [
+            "pytest.fixture"
+        ]
+    capability = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "loopback_network"
+    )
+    assert [arg.arg for arg in capability.args.args] == ["_network_guard"]
     fixture = next(
         node
         for node in tree.body

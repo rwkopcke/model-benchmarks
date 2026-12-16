@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox; no real-network evidence), accepted by orchestrator including C1/C2; M2b-2c-2, M2b-2c-3, M2c and later PENDING; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3); M2b-2c-3, M2c and later PENDING; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1279,7 +1279,7 @@ or live validation is authorized here.
 | M2b-2a (`MB-M2B-002A`) | senior-coder | COMPLETE | Accepted by orchestrator after external source review; checkpoint 224b32c. |
 | M2b-2b (`MB-M2B-002B`) | senior-coder | COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c) | Accepted by orchestrator after R2/correction 1 and external acceptance; user checkpoint 3d7789b, 1213-test baseline. Superseded C1/C2 acceptance (1166 tests) preserved below. |
 | M2b-2c-1 (`MB-M2B-002C-001`) | senior-coder | COMPLETE (in-process test guard; not an OS sandbox; no real-network evidence) | Accepted by orchestrator including C1/C2 after external findings were reproduced and corrected; 96 guard tests, full gate 1309 passed; orchestrator local checkpoint next. |
-| M2b-2c-2 | senior-coder | PENDING | Separately authorized scope required: isolated loopback exception and synthetic certificates; not implemented. |
+| M2b-2c-2 | senior-coder | COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3) | Accepted by orchestrator under MB-M2-AUTONOMOUS-001; independent tester verification deferred to the combined boundary after M2b-2c-3. |
 | M2b-2c-3 | senior-coder | PENDING | Later real-loopback HTTPS verification of deferred 2b items; scope to be authorized. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
@@ -3203,3 +3203,238 @@ The orchestrator also accepts the MB-M2-AUTONOMOUS-001 policy record.
 
 M2b-2c-2 (loopback exception and synthetic certificates). M2b-2c-2 and M2b-2c-3
 remain PENDING; no implementation of either is authorized by this ledger edit.
+
+## Task record: MB-M2B-002C-002 — loopback/TLS infrastructure
+
+- Status: **COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3)** — accepted by orchestrator; independent tester verification deferred as recorded below. The implementation submission was READY FOR VERIFICATION before this acceptance.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`;
+  override none; runtime model not verified.
+- Authorization: MB-M2-AUTONOMOUS-001, bounded orchestrator assignment
+  MB-M2B-002C-002; no delegation.
+- Starting state reverified: clean `benchmark-harness-development`, HEAD
+  **b7fad32**, the orchestrator-created 2c-1 checkpoint under the standing
+  authorization. Python 3.14.7, uv 0.13.13, runtime dependencies `[]`, lock SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`, results empty. Baseline:
+  `uv run --locked --no-sync --offline pytest -q` exit 0, **1309 passed in 4.52s**.
+  Installed OpenSSL 4.1.1, LibreSSL 3.3.6 and Python ssl OpenSSL 3.5.8 confirmed;
+  `uv check --help` exit 0. No discrepancy or provisioning required.
+- Files: `tests/conftest.py`, `tests/test_network_guard.py`, new
+  `tests/loopback.py`, `tests/test_loopback_infra.py`, `tests/fixtures/tls/`
+  (README, generation script, six certificate/key/CSR PEM sets and six extension
+  inputs), `docs/architecture.md`, this ledger. No src/config/dependency changes.
+
+### Design and certificate generation evidence
+
+The unchanged transport uses its private testing seams with a numeric synthetic
+resolver, its default real socket factory and a test-only SSLContext trusting
+only the synthetic CA. Fixed openrouter.ai SNI/hostname verification, strict
+verification and production defaults remain intact. The explicit function fixture
+permits only newly allocated/initialized IP TCP socket objects, exact numeric
+127.0.0.1/::1, matching families and server-registered ports. Bind port 0 is
+allowed; listen cannot implicitly bind wildcard. DNS, hostnames, mapped IPv6,
+wildcards/external addresses, UDP/AF_UNIX, socketpair, duplication and arbitrary
+fd adoption remain denied/recorded. Original descriptors are delegated only after
+checks; original C initialization avoids socket.py's guarded dynamic C export.
+Narrow thread-local accept/SSL fd-transfer windows support real socket ownership.
+Receive/read/unwrap guards close the newly relevant post-withdrawal paths.
+
+The raw single-connection daemon TLS server captures synthetic requests, has
+bounded accept/I/O/Event waits, callable or chunk scripts, clean/abrupt/reset/stall
+building blocks and optional pre-handshake callback. ExitStack closes all servers;
+stop/shutdown/join (3s bound) precedes exception withdrawal. All clients close,
+weak allocation/socket registries and port sets clear, and original guard wrapper
+identities return. Nested fixture/private-scope tests cover injected failures;
+bounded /dev/fd and live-thread snapshots verify smoke cleanup.
+
+Ran **`sh tests/fixtures/tls/generate.sh`**, exit 0, once, using existing
+`/opt/homebrew/bin/openssl` 4.1.1. Exact OpenSSL commands executed by the script
+(working directory `tests/fixtures/tls`; loop variables/values shown):
+
+```sh
+OPENSSL=/opt/homebrew/bin/openssl
+start=20200101000000Z
+end=20491231235959Z
+for ca in trusted-ca untrusted-ca; do
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$ca.key.pem"
+    "$OPENSSL" req -new -key "$ca.key.pem" -subj "/CN=SYNTHETIC model-benchmarks $ca" -out "$ca.csr.pem"
+    "$OPENSSL" x509 -req -in "$ca.csr.pem" -key "$ca.key.pem" -set_serial 1 -not_before "$start" -not_after "$end" -extfile "$ca.ext" -out "$ca.cert.pem"
+done
+serial=10
+for leaf in good wrong-host untrusted expired; do
+    ca=trusted-ca
+    host=openrouter.ai
+    finish=$end
+    case "$leaf" in
+        wrong-host) host=wrong.invalid ;;
+        untrusted) ca=untrusted-ca ;;
+        expired) finish=20210101000000Z ;;
+    esac
+    "$OPENSSL" genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$leaf.key.pem"
+    "$OPENSSL" req -new -key "$leaf.key.pem" -subj "/CN=$host" -out "$leaf.csr.pem"
+    "$OPENSSL" x509 -req -in "$leaf.csr.pem" -CA "$ca.cert.pem" -CAkey "$ca.key.pem" -set_serial "$serial" -not_before "$start" -not_after "$finish" -extfile "$leaf.ext" -out "$leaf.cert.pem"
+    serial=$((serial + 1))
+done
+```
+
+The exact `printf` commands creating the extension inputs are preserved in the
+script. All six key/CSR/certificate operations exited 0. Keys are synthetic
+unencrypted ECDSA P-256. Root subjects are CN=SYNTHETIC model-benchmarks trusted-ca
+and untrusted-ca, self-issued, serial 1 each. Leaves good/wrong-host/untrusted/
+expired have serials 10/11/12/13; CN and sole DNS SAN openrouter.ai except
+wrong-host (wrong.invalid). Trusted root issues all but untrusted. All start
+2020-01-01 00:00:00 UTC; all expire **2049-12-31 23:59:59 UTC** except expired,
+which ends **2021-01-01 00:00:00 UTC**. Explicit past validity is supported.
+
+Metadata command (exit 0 for each certificate):
+`/opt/homebrew/bin/openssl x509 -in "$cert" -noout -subject -issuer -dates -serial -ext subjectAltName`
+for `cert in tests/fixtures/tls/*.cert.pem`. Root SAN queries correctly report no
+SAN extension. Strict verification:
+`/opt/homebrew/bin/openssl verify -x509_strict -CAfile tests/fixtures/tls/trusted-ca.cert.pem -verify_hostname openrouter.ai tests/fixtures/tls/good.cert.pem`
+exit 0, **OK**. Normal tests invoke neither command nor subprocesses.
+
+### Test inventory against assigned items 1–8
+
+1. `test_loopback_off_by_default`: constructor/connect recorded denials.
+2. `test_dns_still_denied` (all five DNS APIs plus getfqdn; hostname/numeric),
+   `test_denied_addresses_never_delegate` (27 sentinel/address cases),
+   `test_non_tcp_construction_denied`, `test_active_exception_denials_never_reach_originals`
+   (all 62 available targets), `test_aliases_adoption_and_dup_denied`,
+   `test_unbound_listen_is_denied`, `test_mismatched_address_family_is_denied`,
+   and positive `test_ipv6_loopback_bind_is_permitted`.
+3. `test_real_https_smoke_and_cleanup`: exactly one successful real transport
+   exchange, complete expected body, SENT, captured synthetic Authorization/Host
+   and full request. `test_untrusted_fixture_sanity`: only negative TLS exchange,
+   TLS_FAILURE/NOT_SENT, server SSL alert and no request.
+4. `test_scope_restores_on_success_and_failure` and
+   `test_actual_fixture_finalizers_close_before_withdrawal`: success/failure,
+   identity restoration, closed sockets, empty permission/port registries,
+   rejection after withdrawal and exclusion of pre-exception socket wrappers.
+5. Smoke and actual fixture lifecycle tests use bounded fd/thread leak checks.
+6. `test_trust_is_test_only`: synthetic DER absent from production trust,
+   exactly one test CA/no defaults, strict flags, keylog None/no environment-driven
+   keylog file creation. The smoke proves Python strict-chain compatibility.
+7. Address sentinel tests assert diagnostic strings omit destinations/port/marker,
+   hiding the deliberately parameterized caller frame (caller source/locals are
+   outside C1 redaction guarantees); existing context/redaction regressions remain.
+8. Updated AST/pytest registry test proves only explicit function fixtures enable
+   loopback; no environment, marker or option mechanism; unconditional guard and
+   acknowledgment-only behavior remain asserted.
+
+Every changed existing assertion (only `tests/test_network_guard.py`):
+- Entry-point expected inventory gains recv/recv_into/recvfrom/recvfrom_into/
+  recvmsg/recvmsg_into and SSL read/unwrap: guard newly relevant receive/cleanup
+  routes now that real permitted sockets exist; no previous target removed.
+- `test_no_permit_mechanism` renamed to `test_only_explicit_fixture_permits_loopback`;
+  exact top-level function inventory gains `_loopback_scope`, `loopback_network`,
+  `loopback_server` because the approved narrow permit now exists.
+- Added exact bare `@pytest.fixture` assertions (function scope, not autouse) for
+  both opt-in fixtures and explicit `_network_guard` dependency. All earlier
+  no-environment/no-marker/no-option, unconditional autouse/default-denial,
+  acknowledgment and sentinel assertions are preserved unchanged.
+
+### Verification results
+
+Each final gate command ran individually from the project root, no sync/download:
+
+| Command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 43 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed |
+| `uv run --locked --no-sync --offline mypy` | 0 | No issues in 27 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; expected experimental warning |
+| `uv run --locked --no-sync --offline pytest -q` (1) | 0 | 1440 passed in 4.84s |
+| same exact full-suite command (2) | 0 | 1440 passed in 4.85s |
+| same exact full-suite command (3) | 0 | 1440 passed in 4.88s |
+
+All three final runs: zero failed, zero skipped, zero unexecuted collected tests.
+Increase from baseline: 131 cases. Additional collection inventory:
+`uv run --locked --no-sync --offline pytest --collect-only -q tests/test_loopback_infra.py tests/test_network_guard.py`
+exit 0, **227 collected in 0.02s**.
+
+Intermediate focused command
+`uv run --locked --no-sync --offline pytest -q tests/test_loopback_infra.py tests/test_network_guard.py`
+produced, sequentially: exit 1 (31 failed/127 passed/0.24s), exit 1
+(2 failed/156 passed/2 teardown errors/0.26s), exit 1
+(1 failed/157 passed/0.26s), then exit 0 (160 passed/0.36s), exit 0
+(223 passed/0.37s), exit 0 (226 passed/0.37s), before the final additions/full gate.
+Corrections: socket.py's dynamic guarded C export made its saved initializer
+ineffective (delegate original C init instead); standard SSL wrap passes `sock`
+by keyword (support it); wire Host is lowercase (assert case-insensitively).
+Initial diagnostic check improperly included parameterized caller source, corrected
+to exclude that caller per C1's existing boundary. These were infrastructure
+development failures, not production transport defects.
+
+Intermediate lint/mypy exposed formatting, SIM114/SIM117, type narrowing and
+heterogeneous callable-loop inference issues; corrected within assigned files.
+The first explicit final-gate lint attempt exited 1 (one SIM117); first explicit
+ty attempt exited 1 (three type errors plus one contextmanager deprecation warning).
+Explicit mapping annotation, typed dummy and Generator annotation corrected ty.
+Both independent type checks and the full gate were then rerun successfully.
+Focused `ruff format` commands changed only the four authorized Python test/helper
+files (exit 0). Diagnostic `uv run --locked --no-sync --offline python` scripts
+printed ssl/OpenSSL versions and inspected stdlib socket init/accept/SSL wrapping
+source (exit 0); no networking or untrusted execution.
+
+Integrity checks: `shasum uv.lock` exit 0, unchanged SHA-1 above;
+`git diff --check` exit 0; `git diff --exit-code -- src pyproject.toml uv.lock`
+exit 0/no output; `ls -A results` exit 0/empty. `git status --short --untracked-files=all`
+and `git diff --stat` exit 0, authorized files only (stat omits untracked fixtures).
+`git check-ignore -v` confirms `.gitignore:22:*.pem` ignores the synthetic PEMs;
+`git status --short --ignored tests/fixtures/tls` lists all 18 ignored PEMs.
+**Orchestrator checkpoint must explicitly force-add these synthetic fixtures**:
+`git add -f tests/fixtures/tls/*.pem`. No ignore policy or staging changed here.
+
+### Limits and next action
+
+No production source, pyproject/lock, other existing tests, real credentials,
+external network/DNS, trust stores, global/provider configuration, dependencies or
+tools changed. No candidate execution, install/download, commit/push/merge or
+branch change. Existing pytest/type-check caches may be refreshed. Synthetic
+keys and certificates are intentionally test-only; they must never enter trust
+outside this injected context. Saved C aliases/native/subprocess activity and
+deliberate bypass remain outside the in-process tripwire; not a sandbox.
+
+No 2c-3 verification matrix implemented or inferred from the smoke. Scripted
+stalls/resets/ragged EOF are infrastructure only; full SSL shutdown/deadline/trust
+matrix remains **M2b-2c-3 PENDING**. At implementation submission, the recommended
+next action was independent tester verification, orchestrator review/acceptance,
+then an orchestrator-owned checkpoint (including force-added synthetic PEMs).
+The acceptance and scheduling decision below supersedes that recommendation.
+
+### Orchestrator acceptance — MB-M2B-002C-002
+
+The orchestrator reviewed conftest.py:
+- per-operation permission checks before any original is reached;
+- DNS and _socket exports remain plain blockers inside the scope;
+- socket allocation is tracked via __new__;
+- adoption is limited to accept and SSL _create;
+- loopback addresses must be exact numeric with a family match and registered ports;
+- the capability closes sockets and the MonkeyPatch context restores the blockers.
+
+It also reviewed loopback.py (synthetic-only client trust; bounded server) and the fixture README.
+
+It reran the gate:
+- ruff format: 43 files, exit 0;
+- ruff check: exit 0;
+- mypy: 27 files, exit 0;
+- ty: exit 0;
+- pytest: 1440 passed;
+- loopback infra: 117 passed.
+
+Also confirmed:
+- src/, pyproject.toml, uv.lock and test_transport.py unchanged;
+- results/ empty;
+- diff --check clean.
+
+The synthetic PEMs are force-added at the checkpoint because .gitignore excludes *.pem.
+
+Independent tester verification is deferred to the combined boundary after M2b-2c-3, where real-loopback transport behaviour is verified; this is recorded as a deliberate scheduling decision. Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001.
+
+This acceptance and verification evidence is supplied by the orchestrator, not
+new functional verification by the ledger editor. Historical implementation and
+earlier milestone records are preserved. This ledger-only update runs only
+`git diff --check`; functional gates are not rerun.
+
+### Next action
+
+M2b-2c-3.

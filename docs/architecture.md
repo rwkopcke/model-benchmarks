@@ -853,9 +853,9 @@ The user approved three sequential parts, without changing N15 or T1–T4:
 
 1. **M2b-2c-1 (`MB-M2B-002C-001`)**: the ordinary/simulated-test network
    guard only; implemented, READY FOR VERIFICATION, not safety acceptance.
-2. **M2b-2c-2 — PENDING**: an isolated loopback exception and synthetic
-   certificate fixtures. No exception or certificate production is implemented
-   by 2c-1; its implementation scope must be separately authorized.
+2. **M2b-2c-2 (`MB-M2B-002C-002`) — READY FOR VERIFICATION**: an isolated
+   loopback exception, synthetic certificate fixtures and server infrastructure,
+   authorized under MB-M2-AUTONOMOUS-001. See the new subsection below.
 3. **M2b-2c-3 — PENDING**: later real-loopback HTTPS verification of all the
    deferred 2b items above, including real SSL ownership/trust, stalls, EOF,
    resets, write budgets, shutdown and timer behavior. Scope to be authorized;
@@ -863,7 +863,8 @@ The user approved three sequential parts, without changing N15 or T1–T4:
 
 **Activation and restoration.** `tests/conftest.py` provides an unconditional,
 function-scoped autouse fixture using pytest's function-scoped `monkeypatch`.
-Every test inherits it without opt-in. No marker, option, environment switch,
+Every test inherits it without opt-in. In the original 2c-1 implementation,
+no marker, option, environment switch,
 public permit fixture or module flag permits networking, even loopback. The
 private application helper only adds denials, including in regression tests.
 Patches start during function fixture setup, before module-local autouse
@@ -874,6 +875,7 @@ and the monkeypatch dependency's final LIFO undo, which restores original
 identities and inherited descriptors after success or failure. Regression tests
 exercise the actual module fixture's lifetime, wrapper identities, recorded
 rejections and nested undo without calling restored networking functions.
+The 2c-2 explicit fixture below supersedes only the no-loopback-permit rule.
 The guard changes no environment, firewall, global network settings or production
 code.
 
@@ -988,12 +990,100 @@ and atexit are not covered. Threads share patches only while they are installed;
 tests must join workers before teardown. The development agent's own networking
 is outside the guard. Candidate isolation remains M4; no candidate code is run.
 
-**Future 2c-2 requirements (NOT implemented).** Any separately approved loopback
-exception must be disabled by default; permit only numeric loopback addresses
-and specifically authorized test-server ports; be confined to the test lifetime,
-including server worker threads; never authorize external DNS or external
-destinations; and restore all state automatically after success or failure.
-No loopback allowlist, exception hook, certificate or server is added here.
+**Future 2c-2 requirements — implemented by MB-M2B-002C-002**, subject to
+independent verification and orchestrator acceptance, as detailed next. No
+production endpoint/CA injection was necessary: existing private seams suffice.
+
+### M2b-2c-2 loopback exception and synthetic TLS fixtures
+
+The production transport, including `_standard_context()`, is **unchanged**.
+Tests inject a numeric-only synthetic resolver through `_for_testing` and
+`_Dependencies`, retaining the real default socket factory. The injected
+test-only client SSLContext uses PROTOCOL_TLS_CLIENT, CERT_REQUIRED, hostname
+checking, minimum TLS 1.2 and the same PARTIAL_CHAIN|STRICT verify_flags as
+production; it loads **only** the synthetic trusted CA, never defaults. Its
+keylog_filename remains None even with SSLKEYLOGFILE set. The server's synthetic
+DNS:openrouter.ai leaf exercises the transport's fixed production SNI/hostname
+check; no endpoint override, weaker verification or production trust change.
+This resolves N15's historical proposal without new production configuration.
+
+**Certificates.** `tests/fixtures/tls/generate.sh` uses the already-installed
+`/opt/homebrew/bin/openssl` 4.1.1; normal tests never run subprocesses or OpenSSL.
+Committed ECDSA P-256 unencrypted synthetic keys, certificates, CSRs and extension
+inputs comprise trusted and untrusted roots, trusted good and wrong.invalid
+leaves, an untrusted openrouter.ai leaf, and an expired trusted openrouter.ai leaf.
+Roots have critical CA constraints/keyCertSign/cRLSign and SKI; leaves have
+critical non-CA constraints/digitalSignature, serverAuth, SAN and AKI/SKI.
+All start 2020-01-01 00:00:00 UTC. Positive fixtures expire
+**2049-12-31 23:59:59 UTC** (UTCTime); the expired leaf ends
+2021-01-01 00:00:00 UTC. The script and fixture README record exact generation
+commands, subjects, issuers, SANs and serials. Strict OpenSSL chain validation and
+the real Python TLS smoke handshake succeeded. Synthetic trust is never installed
+in Keychain, system/Homebrew stores or environment variables; a regression compares
+the synthetic DER CA against the unchanged production context's CA store.
+
+**Permit/deny rules.** The function-scoped `loopback_network` fixture is explicit,
+not autouse, and depends on the unconditional recording guard. `loopback_server`
+depends on it. No marker, option or environment setting enables the exception.
+Only AF_INET/AF_INET6 SOCK_STREAM (protocol 0 or TCP/6) construction is allowed.
+`ipaddress` parsing plus exact numeric spellings permits only 127.0.0.1 and ::1,
+with matching socket family, no scope/flow identifiers. IPv4-mapped IPv6 is
+deliberately rejected to avoid dual-stack/address-conversion ambiguity. AF_UNIX,
+UDP, other types, socketpair, fromfd/fromshare, duplication and C-module exports
+remain denied; no such infrastructure is needed. DNS is **always** denied,
+including numeric input and getfqdn's guarded reverse-lookup path.
+
+Bind permits port 0 or a registered port. Only the server's bound numeric
+loopback listener can register its actual port. Connect/connect_ex require a
+registered port, never zero or an arbitrary loopback service. Listen/accept also
+require a registered, already-bound loopback socket, preventing implicit wildcard
+binding by listen. Weak registries track both allocation under the exception
+and successful initialization: pre-existing sockets/uninitialized wrappers cannot
+become permitted. Send/sendall/recv/recv_into and SSL wrap/create/handshake/read/
+write/unwrap delegate only for registered socket objects. Other receive variants
+are now guarded too, remaining denied. The added allocation wrapper is restored
+alongside the operation wrappers.
+
+Saved original descriptors are used **only after** permission checks. The socket
+constructor delegates to the original C initializer and reproduces socket.py's
+two bookkeeping assignments because its Python initializer dynamically accesses
+the necessarily denied `_socket.socket` export. Thread-local fd-adoption windows
+exist solely around original accept (one internal accepted-fd constructor) and
+SSL _create (the exact permitted fd being transferred). Arbitrary fd adoption and
+duplication remain blocked. All denials retain C1's fixed sanitized operation
+labels, recording and acknowledgment semantics. Sentinel tests cover every target
+both by default and with the exception active.
+
+**Server/lifecycle.** `tests/loopback.py` implements a raw 127.0.0.1:0 listener,
+not http.server/socketserver; there is no getfqdn or DNS initialization. Each
+server has one daemon worker and one scripted TLS connection. A callable script
+or `Script` reads headers and Content-Length (bounded to 1 MiB), captures raw
+synthetic request bytes, and sends byte chunks, optionally Event-gated. Clean
+close_notify, abrupt shutdown, linger-zero reset and bounded stall building
+blocks are available; optional pre-handshake callbacks support later stall work.
+Accept polls at 100 ms; socket I/O and Event/stall waits are bounded to 2 s.
+No long sleeps. Server close requests stop, wakes reads, joins within 3 s, closes
+listener/accepted/SSL sockets and reports worker failures without their details.
+The server fixture uses ExitStack so all servers receive cleanup even if one
+cleanup fails. Dependent teardown closes/joins **before** capability withdrawal;
+the capability then closes any remaining clients, clears all registries/ports,
+deactivates retained permission wrappers and restores guard identities. Tests
+exercise actual fixture finalizers and private scopes after success and an
+injected exception, check closed descriptors/empty registries, and bounded
+/dev/fd and thread-set snapshots. Formerly permitted sockets are closed **and**
+guarded again after withdrawal.
+
+**Evidence and limits.** This part runs exactly one successful transport HTTPS
+smoke exchange and one untrusted-chain sanity exchange. The smoke asserts the
+expected complete body, SENT and captured synthetic Authorization/Host. It does
+not establish the deferred 2c-3 matrix (stalls, resets, ragged EOF, minimum-TLS,
+hostname mismatch, SNI capture, shutdown races or hard timing guarantees).
+Script building blocks are infrastructure, not evidence of those behaviors.
+This remains an in-process Python tripwire, **not a sandbox**; deliberate bypass,
+retained C aliases, subprocess/native operations and outside-fixture networking
+remain outside its protection. The server runs in-process. A synthetic certificate
+for a real hostname must **never** be trusted outside these injected tests.
+M2b-2c-3 remains PENDING; no live API, real credential or candidate execution.
 
 ### Decimal accounting and token measurements
 
