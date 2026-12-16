@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c), accepted by orchestrator after MB-M2B-002B-R2 and correction 1; M2b-2c, M2c and later PENDING. |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox; no real-network evidence), accepted by orchestrator including C1/C2; M2b-2c-2, M2b-2c-3, M2c and later PENDING; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1277,8 +1277,10 @@ or live validation is authorized here.
 | M2b-1a (`MB-M2B-001A`) | senior-coder | COMPLETE | Accepted by orchestrator (independent gate rerun, 750 passed); user checkpoint 3bda764. |
 | M2b-1b (`MB-M2B-001B`) | junior-coder (initial + correction 1); senior-coder (R2) | COMPLETE | Accepted by orchestrator after MB-M2B-001B-R2; pytest 865 passed; final checkpoint cded30a. |
 | M2b-2a (`MB-M2B-002A`) | senior-coder | COMPLETE | Accepted by orchestrator after external source review; checkpoint 224b32c. |
-| M2b-2b (`MB-M2B-002B`) | senior-coder | COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c) | Accepted by orchestrator after R2 and correction 1; independent gate passed, 1213 tests; awaiting user checkpoint commit. Superseded C1/C2 acceptance (1166 tests) preserved below. |
-| M2b-2c | senior-coder | PENDING | Network guard, synthetic loopback certificates and mandatory real-loopback HTTPS verification; depends on 2b. |
+| M2b-2b (`MB-M2B-002B`) | senior-coder | COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c) | Accepted by orchestrator after R2/correction 1 and external acceptance; user checkpoint 3d7789b, 1213-test baseline. Superseded C1/C2 acceptance (1166 tests) preserved below. |
+| M2b-2c-1 (`MB-M2B-002C-001`) | senior-coder | COMPLETE (in-process test guard; not an OS sandbox; no real-network evidence) | Accepted by orchestrator including C1/C2 after external findings were reproduced and corrected; 96 guard tests, full gate 1309 passed; orchestrator local checkpoint next. |
+| M2b-2c-2 | senior-coder | PENDING | Separately authorized scope required: isolated loopback exception and synthetic certificates; not implemented. |
+| M2b-2c-3 | senior-coder | PENDING | Later real-loopback HTTPS verification of deferred 2b items; scope to be authorized. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
 | M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
@@ -2298,6 +2300,200 @@ the deferred items listed in the architecture). M2b-2c, M2c and later stay
 PENDING. This acceptance update changes only docs/development-progress.md;
 the functional gate is intentionally not rerun for this ledger-only edit.
 
+## Task record: MB-M2B-002C-001 — M2b-2c-1 N15 network guard
+
+- Status: **COMPLETE (in-process test guard; not an OS sandbox; no real-network evidence)**.
+  Accepted by orchestrator including closeouts C1 and C2
+  (`MB-M2B-002C-001-C1`, `MB-M2B-002C-001-C2`); this records the supplied
+  acceptance decision, not acceptance by this agent. Historical status after
+  C1/C2 was READY FOR VERIFICATION, superseding an earlier acceptance with the
+  same qualified COMPLETE status. All earlier decisions and evidence are preserved.
+- Agent: senior-coder.
+- Configured model: `openai-direct/gpt-6.1-sol`.
+- Override: none. Runtime model: not verified.
+- Authorization: user explicitly authorized only M2b-2c-1, including the two new
+  test files and these two documentation files. No delegation.
+- Prior acceptance/checkpoint: orchestrator supplied M2b-2b external acceptance
+  after R2/correction 1 and the user checkpoint `3d7789b`, with 1213 passing
+  existing tests (198 transport). External acceptance is supplied evidence, not
+  independently reconstructed here, and is simulated verification only.
+- Starting state independently reconfirmed: branch
+  `benchmark-harness-development`, HEAD `3d7789b`, clean tracked/untracked tree;
+  Python 3.14.7, uv 0.13.13, runtime `dependencies = []`, lock SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`, empty results/, and no conftest.
+  Baseline reruns: 1213 suite tests and 198 transport tests passed, unchanged.
+- Files created: `tests/conftest.py`, `tests/test_network_guard.py`.
+  Files updated: `docs/architecture.md`, `docs/development-progress.md`.
+
+### Design and test evidence
+
+Unconditional function-scoped autouse monkeypatch guard, with no permit path.
+Keep the Python socket class and guard initialization/methods in place (covers
+pre-imported Python class aliases, preserves isinstance and SSL inheritance);
+replace immutable C-module construction/helper/DNS exports and SocketType aliases.
+Guard SSL overrides and wrap_socket/wrap_bio/handshake entry points explicitly.
+See the architecture subsection for the full attribute list and trade-offs.
+NetworkAccessBlocked subclasses AssertionError, not OSError, and contains only a
+fixed operation name; wrappers discard their argument locals, raise from None,
+and clear implicit caller exception context in finally before propagation.
+Local CA loading and plain Python injected doubles remain available.
+
+The 79 new cases map to the assigned test requirements:
+
+1. Ordinary no-fixture-request test proves automatic activation/class identity.
+2–5. Every available target (48 on this Mac) gets a nested sentinel-under-wrapper
+test: denial precedes any underlying call. Independent inventory asserts DNS,
+construction, socket operations and SSL coverage. Unbound methods use dummy
+receivers, no fds. Python constructors stop at the patched initializer before C
+fd initialization; no socket fd is created.
+6. Twenty route/destination cases deny external-looking and loopback-looking
+names/addresses equally.
+7. Synthetic secret/destination/header-body markers are absent from exception
+str/repr/args/cause/context and ordinary pytest failure rendering, including when
+the caller is already handling a synthetic secret-bearing OSError.
+8–9. Harness succeeds with resolver/socket/TLS doubles, while default transport
+seams deny; local CA context creation also succeeds. Full unchanged simulation,
+adapter and transport suites pass.
+10. All-target identity restoration on both success/failure, plus the exact
+four overlapping module-fixture patches on a shared LIFO monkeypatch stack.
+Only identities are inspected after undo; no restored network function is called.
+11. Source AST and pytest registry inspection confirm no permit fixture,
+environment read, marker, option or conditional guard application.
+
+### Actual verification
+
+All commands ran from the project root; no sync/install/download was performed.
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline python --version` | 0 | Python 3.14.7 |
+| `uv --version` | 0 | uv 0.13.13 |
+| `uv check --help >/dev/null` | 0 | uv check available |
+| `uv run --locked --no-sync --offline ruff --version` | 0 | ruff 0.17.7 |
+| `uv run --locked --no-sync --offline mypy --version` | 0 | mypy 2.4.1 |
+| `uv run --locked --no-sync --offline pytest --version` | 0 | pytest 9.2.0 |
+| `uv run --locked --no-sync --offline pytest -q` (before changes) | 0 | 1213 passed in 4.76s |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` (before changes) | 0 | 198 passed in 0.31s |
+| `uv run --locked --no-sync --offline ruff format tests/conftest.py tests/test_network_guard.py` | 0 | 2 files reformatted |
+| `uv run --locked --no-sync --offline pytest -q tests/test_network_guard.py` | 0 | 78 passed in 0.07s |
+| `uv run --locked --no-sync --offline ruff check .` (initial) | 1 | one import-order finding in the new test file; corrected |
+| `uv run --locked --no-sync --offline mypy` (initial) | 1 | two dummy-receiver argument diagnostics in the new test file; corrected with an explicitly dynamic dummy, no ignores |
+| `uv run --locked --no-sync --offline ruff format --check .` (first full gate) | 0 | 40 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` (first full gate) | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` (first full gate) | 0 | Success: no issues found in 25 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed!; standard experimental warning |
+| `uv run --locked --no-sync --offline pytest -q` (first full gate) | 0 | 1291 passed in 4.74s; 0 failed/skipped |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` (first full gate) | 0 | 198 passed in 0.31s |
+| `shasum uv.lock` | 0 | d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5, unchanged |
+| `grep -n dependencies pyproject.toml` | 0 | `10:dependencies = []` |
+| `git status --short --untracked-files=all` | 0 | Only the four authorized files (final rerun after ledger update) |
+| `git diff --check` | 0 | No output |
+| `ls -A results` | 0 | Empty output; existing directory untouched |
+
+Preflight `pwd`, `git branch --show-current`, `git rev-parse --short HEAD`,
+`git status --short --untracked-files=all`, `shasum uv.lock`,
+`grep -n dependencies pyproject.toml`, `ls -A results` and
+`test ! -e tests/conftest.py` all exited 0 with the starting state above.
+An initial local stdlib source-inspection Python diagnostic exited 1 because
+`inspect.getsource(ssl.SSLSocket.__new__)` cannot inspect a builtin; it had already
+established SocketType is not the Python socket class and printed the MRO.
+A corrected local-only diagnostic inspected socket/SSLSocket __init__ and
+available helper names (exit 0), confirming fd creation occurs in C __init__
+and that both SocketType aliases must be guarded. Neither diagnostic invoked
+networking. No behavioral test failed during implementation. Exact diagnostic
+commands (first Python subprocess exit 1, second exit 0; no test counts):
+
+```sh
+uv run --locked --no-sync --offline python -c 'import socket, _socket, ssl, inspect; print("SocketType is socket:", socket.SocketType is socket.socket); print("C socket alias:", socket.socket.__mro__); print(inspect.getsource(ssl.SSLSocket.__new__)); print(inspect.getsource(socket.socket.__init__)); print("_socket helpers:", [n for n in ("socket", "socketpair", "dup", "fromshare", "getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getnameinfo") if hasattr(_socket, n)])'
+uv run --locked --no-sync --offline python -c 'import socket, _socket, ssl, inspect; print(inspect.getsource(socket.socket.__init__)); print(inspect.getsource(ssl.SSLSocket.__init__)); print("_socket helpers:", [n for n in ("socket", "SocketType", "socketpair", "dup", "fromshare", "getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getnameinfo") if hasattr(_socket, n)]); print("socket helpers:", [n for n in ("dup", "fromshare", "socketpair", "send_fds", "recv_fds") if hasattr(socket, n)])'
+```
+
+Final diagnostic review additionally addressed Python's implicit context rule:
+`raise ... from None` alone suppresses rendering but retains an active caller
+exception in __context__. A finally block now clears it before propagation;
+the added regression passes with a secret-bearing caller OSError. The earlier
+passing evidence above is retained. The focused rerun and entire required gate
+were then repeated after this change:
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline pytest -q tests/test_network_guard.py` | 0 | 79 passed in 0.07s |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 40 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | 0 | Success: no issues found in 25 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed!; standard experimental warning |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1292 passed in 4.62s; 0 failed/skipped |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` | 0 | 198 passed in 0.28s |
+
+### Limitations and next action
+
+Not an OS sandbox: subprocess/native networking, deliberate bypass, pre-retained
+unpatched callable/C aliases, collection/import, wider-scoped fixture lifetimes,
+atexit and the development agent's networking are outside scope. Threads must
+finish before patch undo. Broad Exception handlers can swallow the assertion
+but cannot cause a guarded callable to reach its original. Arbitrary caller
+source/debugger locals are not redacted by this tripwire.
+
+All 1213 prior tests pass unchanged; production source, existing tests,
+configuration, dependencies, lockfile, reference/provider documents and results
+remain untouched. No real DNS/socket fd/TLS/HTTP (including loopback), certificate
+generation, credentials, candidate execution, installs/downloads, Git commit,
+push/merge, branch change or global/provider configuration edits occurred.
+
+Historical next action: orchestrator review/independent acceptance verification of 2c-1.
+M2b-2c-2 and M2b-2c-3 remain **PENDING**, separately authorized scopes; M4 still
+owns candidate isolation. No unresolved implementation blocker identified.
+
+### MB-M2B-002C-001 — orchestrator acceptance
+
+Historical acceptance, superseded by the closeout C1 finding and correction
+recorded below. The original decision and evidence are retained verbatim.
+
+Accepted by orchestrator.
+
+The orchestrator reviewed the actual tests/conftest.py and tests/test_network_guard.py and found:
+- an unconditional function-scoped autouse monkeypatch guard over 48 available targets;
+- wrappers that never store or call originals;
+- in-place guarding of the socket.socket and SSLSocket initializer and methods, plus the _socket exports;
+- NetworkAccessBlocked(AssertionError) with an operation-only message and cleared cause/context;
+- no permit mechanism;
+- coexistence with test_transport.no_network verified;
+- limits documented honestly in docs/architecture.md.
+
+The orchestrator independently reran the gate:
+- ruff format: 40 files, exit 0;
+- ruff check: exit 0;
+- mypy: 25 files, exit 0;
+- uv check (ty 1.4.0): exit 0;
+- pytest: 1292 passed (1213 baseline + 79 new), 0 failed or skipped;
+- transport: 198 passed;
+- network guard: 79 passed.
+
+Confirmed separately:
+- all tracked files except the two docs match the 3d7789b hashes;
+- only the 4 authorized files changed;
+- uv.lock d2ffc7ee… unchanged;
+- dependencies = [];
+- results/ empty;
+- git diff --check clean.
+
+A separate tester was NOT REQUIRED: this is test-only infrastructure, with no production change, and the orchestrator reviewed it directly. Awaiting user checkpoint commit.
+
+The acceptance and verification evidence above is supplied by orchestrator, not
+a new functional gate performed for this ledger-only update. All historical
+implementation and verification evidence is preserved.
+
+#### Accepted non-blocking notes
+
+- (a) Blocking asyncio-style socketpair self-pipes means any future asyncio-based test would need a design decision; none exists today.
+- (b) Retained references to the _socket C type (e.g. via socket.socket.__mro__) remain a deliberate-bypass limit, as documented.
+
+#### Next action
+
+User checkpoint commit, then authorization of M2b-2c-2. M2b-2c-2 and M2b-2c-3
+remain **PENDING**. This acceptance update changes only
+`docs/development-progress.md`; the functional gate is intentionally not rerun.
+
 ## Task record: MB-M2B-002B-R2
 
 - Status: **COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c)**.
@@ -2599,3 +2795,411 @@ Notes (a)–(f) remain recorded above.
 User checkpoint commit, then authorization of M2b-2c. M2b-2c and later stay
 **PENDING**. This acceptance update changes only `docs/development-progress.md`;
 the functional gate is intentionally not rerun for this ledger-only edit.
+
+## Policy record: MB-M2-AUTONOMOUS-001 standing authorization
+
+- Date: 2026-12-16.
+- Agent: junior-coder.
+- Configured model: `openrouter-direct/amazon/ergo-1.0`, as recorded for
+  junior-coder in `opencode.jsonc`.
+- Override: none.
+- Runtime model: not verified.
+- Status: **COMPLETE (accepted by orchestrator)**. Historical status was READY
+  FOR VERIFICATION — pending orchestrator acceptance; not marked COMPLETE by
+  junior-coder. This update records the supplied orchestrator acceptance.
+- Approved scope: sequential M2 development through M2d. M2e live validation
+  remains excluded and still requires separate user approval of the live items,
+  model, budget and output location. This authorization does not extend to M3 or
+  later.
+- Within that scope, the orchestrator may, without per-assignment user approval:
+  formulate sequential bounded assignments; delegate to approved agents by role;
+  set authorized file scopes consistent with the approved architecture; authorize
+  routine corrections and escalation under existing policies; run locked offline
+  verification and non-destructive local checks; accept completed assignments on
+  adequate evidence; create verified local Git checkpoint commits on
+  `benchmark-harness-development`; and continue to the next authorized assignment.
+- This supersedes the earlier requirement for separate user authorization of each
+  assignment and local checkpoint, within this scope only.
+- Conditions: commits occur only after the full verification gate passes and
+  acceptance, and are local only: never push, merge, rewrite history or commit to
+  a default branch. External source reviews are required at major milestone
+  boundaries and for consequential defects. All approved architectural and
+  safety boundaries remain in force, including Approved architectural decisions,
+  Execution safety, Experimental independence, and the Secrets and Credentials
+  rules.
+- New dependencies, tool-version changes, changes to global or provider
+  configuration, real credentials, live or external API calls, and new
+  architectural decisions still require user approval. Actual OpenCode
+  tool-permission requirements are never bypassed.
+- This documentation-only assignment changes only `AGENTS.md` and this ledger.
+  No functional verification gate is required.
+
+## Closeout C1: MB-M2B-002C-001-C1 — swallowed network rejection detection
+
+- Status: **READY FOR VERIFICATION**, superseding the earlier acceptance of
+  MB-M2B-002C-001. No new acceptance decision is made by this agent.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Authorization: correct the test guard and its own tests, plus architecture and
+  ledger documentation. No production source or existing-test changes; no real
+  networking, installs, commits or delegation.
+- Starting state: branch `benchmark-harness-development`, HEAD `3d7789b`;
+  pre-existing modifications to `AGENTS.md`, both docs, and the two untracked
+  guard files were preserved. Python 3.14.7 and uv 0.13.13 reconfirmed; uv check
+  available. The MB-M2-AUTONOMOUS-001 policy and its ledger entry are preserved.
+- Files changed by C1: `tests/conftest.py`, `tests/test_network_guard.py`,
+  `docs/architecture.md`, `docs/development-progress.md` only.
+
+### Finding and reproduction
+
+External review identified that AssertionError is an Exception. Independently
+confirmed in transport source: the DNS worker's `except Exception` (line 218)
+converts the guard rejection to a missing result; the send handler (line 597)
+also catches it. A normal failure-expecting test could therefore pass after an
+unintended attempt, although no real network call was reached.
+
+Before changing the guard, a temporary reproduction in its authorized test file
+constructed `RestrictedHTTPSTransport()` with all default seams, a valid request,
+and the synthetic Source authorization double. It returned DNS_FAILURE/NOT_SENT;
+the test passed: **1 passed, 79 deselected**, exit 0. After adding recording and
+fixture verification, the same test body still passed, but pytest reported:
+
+```text
+ERROR at teardown of test_default_seams_swallowed_reproduction
+unacknowledged network rejections: 1; socket.getaddrinfo: 1
+1 passed, 79 deselected, 1 error
+```
+
+Exit **1** confirms the suite cannot silently pass this swallowed rejection.
+The permanent regression now uses a nested guard record and asserts that its
+verifier raises, so it does not intentionally break the outer suite.
+
+### Correction and tests
+
+Each function-scoped autouse fixture creates a lock-protected per-test record.
+All 48 target wrappers capture that record and record their fixed operation
+before raising the unchanged sanitized NetworkAccessBlocked. Worker-thread
+recording does not rely on inherited ContextVars. The fixture verifies in
+finally, before monkeypatch dependency undo; unacknowledged counts trigger
+`pytest.fail(pytrace=False)`, producing a teardown ERROR with operation names
+and counts only. No original callable or argument is stored in the record.
+
+`expect_network_blocked(*operations)` is an acknowledgment context manager, not
+a permit: it never changes patches or suppresses per-call exceptions. It
+requires at least one rejection during its active window; optional names must
+exactly match the observed operation set. An application-swallowed rejection
+inside the window counts as expected because the test explicitly expects it.
+Earlier and late rejections are not acknowledged. A lock serializes rejection
+and window boundaries, including workers started inside but released after a
+block. The ContextVar selects the test record only for the helper on the test
+thread; wrapper ownership is fixed independently.
+
+All 79 original intentional cases retain their assertions and now acknowledge
+their own rejections (nested guards use their own record). Added **11** cases:
+default transport swallowed rejection and its verifier; explicitly acknowledged
+default transport failure; generic swallowed DNS on test/worker threads; zero
+rejection acknowledgment; expected-operation mismatch; unchanged patches and
+acknowledged swallowed rejection on test/worker threads; late-worker rejection;
+earlier-rejection preservation; and exact concurrent counting across 16 workers.
+The no-permit AST test now covers the new helper and record: no env/marker/option,
+no conditional guard application, and no patch changes in acknowledgment logic.
+
+### Unchanged transport module guard: non-destructive probe
+
+The requested temporary plugin file in the approved external temporary directory
+was **NOT CREATED**: the patch tool denied external-directory permission. That
+file-based probe was **NOT RUN**, no bypass was attempted, and there was no file
+to delete. Instead, an in-memory plugin supplied to `pytest.main` wrapped only
+`test_transport.forbidden` for counting, delegated to the same original denial,
+and undid its monkeypatch in finally. It ran before any repository edits for C1:
+**198 passed in 0.16s; forbidden calls: 0; exit 0**. No pytester or installation
+was used, and no plugin file was written. Exact command:
+
+```sh
+uv run --locked --no-sync --offline python - <<'PY'
+import sys
+import threading
+
+import pytest
+
+class ForbiddenProbe:
+    def __init__(self):
+        self.calls = 0
+        self.lock = threading.Lock()
+        self.patches = pytest.MonkeyPatch()
+
+    def pytest_collection_modifyitems(self):
+        module = sys.modules['test_transport']
+        original = module.forbidden
+
+        def counted(*args, **kwargs):
+            with self.lock:
+                self.calls += 1
+            return original(*args, **kwargs)
+
+        self.patches.setattr(module, 'forbidden', counted)
+
+probe = ForbiddenProbe()
+try:
+    result = pytest.main(['-q', 'tests/test_transport.py'], plugins=[probe])
+finally:
+    probe.patches.undo()
+print(f'MB-C1 forbidden calls: {probe.calls}')
+raise SystemExit(result if result else int(probe.calls != 0))
+PY
+```
+
+### Exact verification commands and results
+
+All commands ran from the project root. The sole intentional failing pytest
+run is the teardown reproduction above, not a concealed failure in the final
+suite. Intermediate tool findings and their corrections are retained here.
+
+| Command | Exit | Result |
+| --- | ---: | --- |
+| `git status --short --untracked-files=all` (preflight) | 0 | Five pre-existing paths: AGENTS.md, both docs, both guard files |
+| `git branch --show-current` | 0 | benchmark-harness-development |
+| `git rev-parse --short HEAD` | 0 | 3d7789b |
+| `uv --version` | 0 | uv 0.13.13 |
+| `uv run --locked --no-sync --offline python --version` | 0 | Python 3.14.7 |
+| `uv check --help >/dev/null` | 0 | uv check available |
+| `uv run --locked --no-sync --offline pytest -q -s tests/test_network_guard.py -k default_seams_swallowed_reproduction` (before fix) | 0 | DNS_FAILURE; 1 passed, 79 deselected in 0.03s |
+| Same exact reproduction command (after recording, before wrapping regression) | 1 | 1 passed, 79 deselected, 1 teardown error in 0.02s; sanitized operation/count |
+| `uv run --locked --no-sync --offline ruff format tests/conftest.py tests/test_network_guard.py` | 0 | 2 files reformatted |
+| `uv run --locked --no-sync --offline pytest -q tests/test_network_guard.py` (focused, twice) | 0 | 90 passed in 0.08s each |
+| `uv run --locked --no-sync --offline ruff check .` (initial) | 1 | One SIM105 for illustrative except/pass; changed the synthetic swallowed handler to return a boolean, retaining its catch behavior |
+| `uv run --locked --no-sync --offline mypy` (focused) | 0 | No issues in 25 source files |
+| `uv run --locked --no-sync --offline ruff format --check .` (first gate) | 0 | 40 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` (first gate) | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` (first gate) | 0 | No issues in 25 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` (first gate) | 1 | Two deprecated contextmanager Iterator annotations; corrected to Generator |
+| `uv run --locked --no-sync --offline ruff format --check .` (final gate) | 0 | 40 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` (final gate) | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` (final gate) | 0 | No issues in 25 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` (final gate) | 0 | All checks passed!; standard experimental warning |
+| `uv run --locked --no-sync --offline pytest -q` (final gate) | 0 | 1303 passed in 4.65s; 0 failed/skipped (1213 existing + 90 guard) |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` | 0 | 198 passed in 0.16s |
+| `shasum uv.lock` | 0 | d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5, unchanged |
+| `git status --short --untracked-files=all` | 0 | Five paths as at start; AGENTS.md is preserved pre-existing policy work, not a C1 change |
+| `git diff --check` | 0 | No output |
+| `ls -A results` | 0 | Empty output |
+| `git diff --exit-code -- src tests/test_transport.py pyproject.toml uv.lock` | 0 | No output; unchanged against HEAD |
+
+### Residual limits and next action
+
+The four replacements installed by unchanged `test_transport.no_network` bypass
+recording, although they still deny calls. Their probe count was zero today;
+future tests could invoke and swallow those assertions. This residual limit is
+documented in architecture; changing that existing test file is not authorized.
+
+This remains an in-process guard, not an OS sandbox. Deliberate bypass,
+pre-retained unpatched/C references, native/subprocess networking, collection,
+wider-scoped fixture activity outside its lifetime, atexit and the development
+agent's own networking remain outside coverage. A rejection after an expectation
+exits is caught by verification, but a worker outliving fixture verification
+cannot retroactively fail a finished test; tests must join workers before then.
+Explicit acknowledgment of a swallowed attempt is intentional, not an escape
+from network denial. The asyncio self-pipe note remains unchanged.
+
+No real DNS/socket fd/TLS/HTTP (including loopback), credentials, certificates,
+candidate execution, installs/downloads, production/existing-test/configuration
+changes, commits, pushes, merges or branch switches occurred. The prior working
+changes and MB-M2-AUTONOMOUS-001 policy record are preserved.
+
+Next action: orchestrator review and independent verification of closeout C1;
+no implementation-agent acceptance. M2b-2c-2 and M2b-2c-3 remain **PENDING**.
+
+## Closeout C2: MB-M2B-002C-001-C2 — module recording and local CA side effects
+
+- Status: **READY FOR VERIFICATION**; C1 is retained, not reimplemented. Earlier
+  acceptance and all C1 evidence remain historical; no acceptance by this agent.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Authorized under MB-M2-AUTONOMOUS-001: remove only the transport fixture's four
+  masking replacements (and unused helper), correct the guard's local-CA test,
+  add focused regressions, update architecture and this ledger. No production
+  changes, real networking, installs or commits.
+- Starting state reconfirmed: branch `benchmark-harness-development`, HEAD
+  `3d7789b`; existing AGENTS.md/docs changes and both untracked guard files
+  preserved. Python 3.14.7, uv 0.13.13 and uv check availability reconfirmed.
+- Changed files: `tests/test_transport.py` (fixture compatibility and unused
+  helper only), `tests/test_network_guard.py`, `docs/architecture.md`,
+  `docs/development-progress.md`. `tests/conftest.py` is unchanged by C2,
+  including C1's recording, acknowledgment, teardown and no-environment rules.
+  The autonomous-policy record and pre-existing AGENTS.md edit are preserved.
+
+### Findings and reproductions
+
+1. **Module masking:** the fixture replaced four recording routes with its own
+   non-recording AssertionError. A regression entered the actual module fixture
+   and compared the four attributes with their conftest identities; it failed
+   before correction. The earlier zero-call probe was insufficient protection
+   against future swallowed attempts. Source grep found `forbidden` only at its
+   definition and those four replacements, authorizing removal when unused.
+2. **SSLKEYLOGFILE side effect:** the guard's local-CA test called
+   `ssl.create_default_context()` without isolating the variable. A reproduction
+   set it via monkeypatch to an absent tmp_path file, invoked the current test
+   body, and verified the file was created. This passed, confirming the defect
+   without networking or exposure of any developer-selected path.
+
+The combined pre-correction reproduction run exited **1**: **1 failed** (module
+identity), **1 passed** (key-log creation), **90 deselected**, in 0.05s.
+
+### Changes and regressions
+
+The transport fixture keeps its name and both original zero-DNS-worker assertions
+around yield. Only the four `setattr` replacements, their unused monkeypatch
+parameter and the now-unused `forbidden` helper were removed. No transport test
+assertion changed. All 198 transport tests now use the recording conftest guard
+and pass without unacknowledged rejections.
+
+Guard regressions enter the actual unwrapped module fixture for each of the four
+routes, assert their identities remain conftest's, and intentionally reject and
+acknowledge a call. socket.socket remains the original Python class with its
+recording initializer. A fixture AST regression verifies the exact two worker
+assertions and yield, excluding patching. C1's nested default-transport regression
+now also runs inside that module-fixture lifetime: the application still returns
+DNS_FAILURE, but the nested verifier detects the unacknowledged rejection.
+The obsolete test that simulated layering of the old module patches was replaced
+with these actual-fixture checks; C1's guard/record behavior is otherwise retained.
+
+The local-CA test now constructs a reference
+`ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)` and calls
+`load_default_certs(ssl.Purpose.SERVER_AUTH)`. Unlike create_default_context, this
+does not read SSLKEYLOGFILE. This avoids modifying even the test's environment
+and lets the same corrected logic be exercised with that variable still set.
+It also continues testing `_standard_context()` unchanged. Two regressions set
+SSLKEYLOGFILE to an absent or pre-existing tmp_path file, invoke that exact
+corrected test body, and verify no creation or content/mtime modification.
+
+### Key-log audit
+
+Recursive grep of all Python tests found only **two remaining**
+create_default_context calls, both existing R2 tests in test_transport.py:
+- Line 1556 (formerly 1564): explicitly sets SSLKEYLOGFILE to a tmp_path file
+  at line 1555 and intentionally demonstrates the stdlib file side effect.
+- Line 1576 (formerly 1584): deletes SSLKEYLOGFILE with monkeypatch at line 1575
+  before comparing local default settings.
+
+Other matches are the fake Context.keylog_filename class field, the synthetic
+insecure-context parameter, checks of unchanged production `_standard_context`,
+or tmp_path/setenv tests. No other unisolated create_default_context or key-log
+write use was found. The corrected guard test no longer calls that factory.
+
+### Exact commands and actual results
+
+All shell commands ran from the project root, without synchronization or downloads.
+
+| Command | Exit | Result |
+| --- | ---: | --- |
+| `git status --short --untracked-files=all` (preflight) | 0 | Five existing paths; preserved |
+| `git branch --show-current` | 0 | benchmark-harness-development |
+| `git rev-parse --short HEAD` | 0 | 3d7789b |
+| `uv --version` | 0 | uv 0.13.13 |
+| `uv run --locked --no-sync --offline python --version` | 0 | Python 3.14.7 |
+| `uv check --help >/dev/null` | 0 | Available |
+| `uv run --locked --no-sync --offline pytest -q tests/test_network_guard.py -k 'keylog_side_effect_reproduction or transport_module_keeps_recording_guard'` | 1 | Before corrections: 1 failed, 1 passed, 90 deselected; both defects demonstrated |
+| `uv run --locked --no-sync --offline ruff format tests/test_network_guard.py` (twice) | 0 | 1 file reformatted each time |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py tests/test_network_guard.py` (focused) | 0 | 294 passed in 0.40s |
+| `grep -R -n -E 'create_default_context\|keylog_filename\|SSLKEYLOGFILE' tests --include='*.py'` | 0 | Audit described above; 14 matching lines |
+| `grep -n -E '\bforbidden\b' tests/test_transport.py` | 1 | No matches after removing its sole uses and definition; expected grep status |
+| `uv run --locked --no-sync --offline ruff format --check .` (initial) | 0 | 40 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` (initial) | 1 | Three B009 constant-getattr findings in new fixture inspection |
+| `uv run --locked --no-sync --offline mypy` (intermediate) | 1 | Three __wrapped__ attribute diagnostics after direct-access correction; resolved by stdlib inspect.unwrap |
+| `uv run --locked --no-sync --offline ruff format --check .` (intermediate) | 1 | One new unwrap expression needed formatting; formatted only guard test file |
+| `uv run --locked --no-sync --offline ruff format --check .` (final gate) | 0 | 40 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` (final gate) | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` (final gate) | 0 | No issues in 25 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed!; standard experimental warning |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1309 passed in 4.56s; 0 failed/skipped |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py tests/test_network_guard.py` (final) | 0 | 294 passed in 0.22s: 198 transport + 96 guard |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` | 0 | 198 passed in 0.16s; no unacknowledged rejections |
+| `shasum uv.lock` | 0 | d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5, unchanged |
+| `git status --short --untracked-files=all` | 0 | Six paths: prior five plus authorized test_transport.py change; AGENTS.md is pre-existing work |
+| `git diff --check` | 0 | No output |
+| `git diff tests/test_transport.py` | 0 | Only helper/fixture diff; shown in full below and in delivery report |
+| `ls -A results` | 0 | Empty output |
+| `git diff --exit-code -- src pyproject.toml uv.lock` | 0 | No output; production source/dependencies/lock unchanged |
+
+The pre-edit targeted source grep found five forbidden references (definition
+and four replacements). Targeted file reads/grep also confirmed the audit and
+fixture shape; no existing transport test assertions were edited. After this
+ledger was added, `git diff --check` exited 2 for two single-space blank context
+lines in the quoted diff. Those documentation-only spaces were removed; the
+final rerun exited 0. Full diff (blank context lines displayed without spaces):
+
+```diff
+diff --git a/tests/test_transport.py b/tests/test_transport.py
+index f214ac2..ad69ded 100644
+--- a/tests/test_transport.py
++++ b/tests/test_transport.py
+@@ -43,16 +43,8 @@ AT = datetime(2026, 12, 15, tzinfo=UTC)
+ ADDRESS = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443))]
+
+
+-def forbidden(*args: Any, **kwargs: Any) -> Any:
+-    raise AssertionError("unexpected real networking operation")
+-
+-
+ @pytest.fixture(autouse=True)
+-def no_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+-    monkeypatch.setattr(socket, "socket", forbidden)
+-    monkeypatch.setattr(socket, "create_connection", forbidden)
+-    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+-    monkeypatch.setattr(ssl.SSLContext, "wrap_socket", forbidden)
++def no_network() -> Iterator[None]:
+     assert _dns_workers_for_testing() == 0
+     yield
+     assert _dns_workers_for_testing() == 0
+```
+
+### Limits and next action
+
+C1's module-overlap residual limit is now resolved. All other documented limits
+remain: in-process Python protection only, no subprocess/native or deliberate-
+bypass coverage, no guarantees for pre-retained unpatched C/callable references,
+import/collection or fixture-external activity. Workers must finish before guard
+verification. No asyncio tests or self-pipe accommodation were added. Test-owned
+temporary key-log files are used only by explicit reproductions/R2 tests; no
+developer-selected path is touched by the corrected local-CA test.
+
+No production changes, environment handling in conftest, networking, credentials,
+certificates, candidate execution, installations, commits or branch changes.
+Next action: orchestrator verification of C1/C2. Status remains **READY FOR
+VERIFICATION**; M2b-2c-2 and M2b-2c-3 remain **PENDING**.
+
+## MB-M2B-002C-001 — final orchestrator acceptance including C1/C2
+
+Accepted after external review findings 1–2 were reproduced and corrected:
+- C1: per-test thread-safe rejection recording, a teardown verification, and `expect_network_blocked` (acknowledgment only, never permits);
+- C2: the test_transport no_network fixture no longer masks recording; the local CA test no longer reads SSLKEYLOGFILE.
+
+The orchestrator reviewed conftest.py, the test_transport.py diff (only the four replacements and `forbidden` removed; the DNS-worker assertions kept) and the regression tests. It reran the gate:
+- ruff format: 40 files, exit 0;
+- ruff check: exit 0;
+- mypy: 25 files, exit 0;
+- ty: exit 0;
+- pytest: 1309 passed.
+
+Also confirmed:
+- uv.lock unchanged;
+- only the authorized files changed (AGENTS.md, the two docs, conftest.py, test_network_guard.py, test_transport.py);
+- results/ empty;
+- diff --check clean.
+
+Accepted residual limits:
+- acknowledgment windows are process-wide while active;
+- rejections after a test's teardown (abandoned threads) cannot fail that test.
+
+Local checkpoint to be created by the orchestrator under MB-M2-AUTONOMOUS-001; its hash is recorded in the next ledger entry.
+
+The acceptance and gate evidence above is supplied by orchestrator, not a new
+functional gate performed for this ledger-only update. It supersedes the
+historical READY FOR VERIFICATION assessments and review recommendations in
+C1/C2 without removing their findings, corrections or verification evidence.
+The orchestrator also accepts the MB-M2-AUTONOMOUS-001 policy record.
+
+### Next action
+
+M2b-2c-2 (loopback exception and synthetic certificates). M2b-2c-2 and M2b-2c-3
+remain PENDING; no implementation of either is authorized by this ledger edit.

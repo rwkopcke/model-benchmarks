@@ -43,16 +43,8 @@ AT = datetime(2026, 12, 15, tzinfo=UTC)
 ADDRESS = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443))]
 
 
-def forbidden(*args: Any, **kwargs: Any) -> Any:
-    raise AssertionError("unexpected real networking operation")
-
-
 @pytest.fixture(autouse=True)
-def no_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(socket, "socket", forbidden)
-    monkeypatch.setattr(socket, "create_connection", forbidden)
-    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
-    monkeypatch.setattr(ssl.SSLContext, "wrap_socket", forbidden)
+def no_network() -> Iterator[None]:
     assert _dns_workers_for_testing() == 0
     yield
     assert _dns_workers_for_testing() == 0

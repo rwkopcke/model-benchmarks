@@ -184,6 +184,38 @@ Report exact commands and actual results.
 Read-only planning and inspection do not require the
 implementation verification gate.
 
+## Standing development authorization (through M2d)
+
+- Approved by the user under MB-M2-AUTONOMOUS-001 on 2026-12-16.
+- Scope: sequential development of M2 milestones through M2d. This excludes M2e
+  live validation, which still requires separate user approval of the live items,
+  model, budget and output location. It does not extend to M3 or later.
+- Within that scope, the orchestrator may, without per-assignment user approval:
+  - formulate sequential bounded assignments;
+  - delegate to approved agents by role;
+  - set authorized file scopes consistent with the approved architecture;
+  - authorize routine corrections and escalation under existing policies;
+  - run locked offline verification and non-destructive local checks;
+  - accept completed assignments on adequate evidence;
+  - create verified local Git checkpoint commits on
+    `benchmark-harness-development`;
+  - continue to the next authorized assignment.
+- This supersedes the earlier requirement for separate user authorization of each
+  assignment and local checkpoint, within this scope only.
+- Conditions:
+  - Commits occur only after the full verification gate passes and acceptance.
+    Local commits only: never push, merge, rewrite history or commit to a default
+    branch.
+  - External source reviews occur at major milestone boundaries and for
+    consequential defects.
+  - All approved architectural and safety boundaries remain in force, including
+    Approved architectural decisions, Execution safety, Experimental
+    independence, and the Secrets and Credentials rules.
+  - New dependencies, tool-version changes, changes to global or provider
+    configuration, real credentials, live or external API calls, and new
+    architectural decisions still require user approval.
+  - Actual OpenCode tool-permission requirements are never bypassed.
+
 ## Development ledger
 
 Maintain docs/development-progress.md in accordance

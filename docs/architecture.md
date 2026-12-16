@@ -847,6 +847,154 @@ classification. Deterministic partial-write/reset doubles and local-only TLS
 context/file tests cover the corrections; simulated verification does not
 establish real HTTPS safety. M2b-2c remains separately authorized and PENDING.
 
+### M2b-2c subdivision and M2b-2c-1 network guard
+
+The user approved three sequential parts, without changing N15 or T1–T4:
+
+1. **M2b-2c-1 (`MB-M2B-002C-001`)**: the ordinary/simulated-test network
+   guard only; implemented, READY FOR VERIFICATION, not safety acceptance.
+2. **M2b-2c-2 — PENDING**: an isolated loopback exception and synthetic
+   certificate fixtures. No exception or certificate production is implemented
+   by 2c-1; its implementation scope must be separately authorized.
+3. **M2b-2c-3 — PENDING**: later real-loopback HTTPS verification of all the
+   deferred 2b items above, including real SSL ownership/trust, stalls, EOF,
+   resets, write budgets, shutdown and timer behavior. Scope to be authorized;
+   neither doubles nor this guard constitute that evidence.
+
+**Activation and restoration.** `tests/conftest.py` provides an unconditional,
+function-scoped autouse fixture using pytest's function-scoped `monkeypatch`.
+Every test inherits it without opt-in. No marker, option, environment switch,
+public permit fixture or module flag permits networking, even loopback. The
+private application helper only adds denials, including in regression tests.
+Patches start during function fixture setup, before module-local autouse
+fixtures. After closeout C2, `test_transport.py::no_network` only checks that the
+DNS-worker count is zero before and after its yield; it no longer replaces the
+recording wrappers. Its teardown assertions run before conftest verification
+and the monkeypatch dependency's final LIFO undo, which restores original
+identities and inherited descriptors after success or failure. Regression tests
+exercise the actual module fixture's lifetime, wrapper identities, recorded
+rejections and nested undo without calling restored networking functions.
+The guard changes no environment, firewall, global network settings or production
+code.
+
+**Rejection evidence (closeout C1).** Raising alone was insufficient: transport's
+`except Exception` handlers could convert a blocked default-seam DNS attempt into
+a normal DNS_FAILURE outcome, allowing a failure-expecting test to pass. Every
+wrapper now captures the fresh per-test `_RejectionRecord` created by the autouse
+fixture and records its fixed operation before raising. A lock protects rejection
+counts and acknowledgment windows, including calls made in DNS worker threads;
+workers do not need to inherit a ContextVar. The ContextVar only selects the
+test's record for the acknowledgment helper on the test thread. At fixture
+teardown, after dependent module-fixture teardown and before monkeypatch undo,
+the record is verified. Any unacknowledged rejection calls `pytest.fail` with
+only fixed labels, operation names and counts (`pytrace=False`). Pytest reports
+this as a **teardown ERROR**, even if the test body passed. The reproduced case
+changed from `1 passed` to `1 passed, 1 error`, exit 1, without real networking.
+
+Intentional rejection tests use the test-only context manager imported from
+conftest, `expect_network_blocked(*operations)`. It acknowledges only calls that
+occur while its block is active, including worker calls during that window. It
+requires at least one rejection; optional operation names must exactly match the
+observed set. A blocked exception swallowed by application code inside the block
+counts as acknowledged: the test explicitly expects that attempt. The helper
+neither suppresses per-call exceptions nor changes/removes any patch, and can
+never permit networking. Earlier rejections and calls after the block exits
+remain unacknowledged, even for a worker started inside the block. Tests must
+join/release their workers before fixture verification; calls after verification
+or fixture lifetime cannot retroactively fail an already-finished test.
+
+**Module overlap resolved (closeout C2).** Historically the transport fixture
+overrode socket.getaddrinfo, socket.socket, socket.create_connection and
+SSLContext.wrap_socket with a non-recording `forbidden`. C1 measured zero calls
+in 198 transport tests, but future swallowed calls could still evade recording.
+C2 removes precisely those four replacements and the now-unused helper, retaining
+the fixture name and both DNS-worker assertions unchanged. All four routes now
+remain under conftest's recording guard throughout transport tests. Regressions
+invoke the actual fixture body, assert wrapper identity/recording and its
+DNS-only AST, and verify detection of a swallowed default-seam DNS rejection
+within that module-fixture lifetime. There is no longer a transport-module
+recording exception; C1's residual overlap description is historical.
+
+**Blocked entry points** (only genuinely absent platform APIs are omitted):
+
+- Both `socket` and `_socket`: `getaddrinfo`, `gethostbyname`,
+  `gethostbyname_ex`, `gethostbyaddr`, `getnameinfo`; no local/numeric exception.
+- `socket`: `create_connection`, `create_server`, `socketpair`, `fromfd`, `dup`,
+  `fromshare`, `SocketType`. `_socket`: `socket`, `SocketType`, `socketpair`,
+  `dup`, `fromshare`. Patching C-module exports closes ordinary dynamic accesses
+  to those routes, not previously retained references to the underlying C type.
+- The original Python `socket.socket` class and `ssl.SSLSocket`: `__init__`,
+  `connect`, `connect_ex`, `bind`, `listen`, `accept`, `send`, `sendall`,
+  `sendto`, `sendmsg`, `dup`. SSLSocket additionally: `_create`, `do_handshake`,
+  `write`. `SSLContext.wrap_socket`, `SSLContext.wrap_bio`, and
+  `SSLObject.do_handshake` are also denied, including memory-BIO TLS entry.
+
+**Class choice.** Keep `socket.socket` as the original Python class and patch
+its initializer and methods in place, rather than replace it with a function.
+Its inherited C allocation creates an uninitialized wrapper; the guarded
+initializer stops before C initialization can create/adopt a socket fd.
+Previously imported Python class references therefore remain guarded;
+`isinstance(..., socket.socket)` remains valid. SSL's already-bound superclass
+is the same class; its overrides are guarded explicitly as well. The
+module-local transport fixture leaves these class and module targets intact.
+The immutable `_socket.socket` C type cannot
+have methods patched; replace its module exports and the `SocketType` aliases
+instead. Pre-retained C type/method references remain a documented limit.
+Replacing only the module's Python class would miss imported references and SSL
+inheritance and invalidate isinstance checks; method guards alone without
+construction denial would allow fd creation. Neither compromise is necessary.
+
+**Diagnostics and doubles.** A dedicated `NetworkAccessBlocked(AssertionError)`
+names only the fixed operation. It is not an OSError, so ordinary OS-error
+handling/retries do not silently absorb it. Broad `except Exception` can still
+swallow it, but no denied wrapper ever calls the underlying implementation, and
+the rejection record makes an unacknowledged attempt fail at teardown.
+Wrappers discard their argument locals, hide their own pytest traceback frame,
+and raise `from None`, clearing implicit context in a finally block before
+propagation (even if the caller is handling a secret-bearing exception).
+They never call or catch an underlying networking operation. This is diagnostic
+hygiene, not a promise to redact arbitrary caller source or debugger/traceback
+locals. Tests check exception
+str/repr/args/cause/context and ordinary pytest failure rendering using synthetic
+secret markers. Sentinels substituted beneath nested guards prove pre-operation
+denial for every available target without real network calls. Instance methods
+are tested unbound on dummy receivers, without obtaining socket fds.
+
+Plain Python resolver/socket/TLS doubles remain untouched: transport dependency
+injection requires no permit. An explicit Harness success path verifies those
+seams. `_standard_context()` and local CA loading remain available; wrapping and
+handshakes are blocked. The guard's local-CA test uses a direct
+`SSLContext(PROTOCOL_TLS_CLIENT)` plus `load_default_certs(SERVER_AUTH)`, not
+`create_default_context()`, because the latter reads SSLKEYLOGFILE and opens its
+path even without networking. This keeps the test independent of the developer's
+key-log environment without changing it or weakening conftest's no-environment
+rule. Regression cases invoke the corrected test logic with SSLKEYLOGFILE aimed
+at an absent or pre-existing temporary file; neither file creation nor content/
+mtime modification occurs. The remaining two create_default_context calls in
+tests are existing R2 cases: one explicitly redirects key logging to tmp_path,
+the other deletes SSLKEYLOGFILE for the test using monkeypatch. Production
+_standard_context and its safeguards are unchanged. The full
+suite covers compatibility with pytest capture, faulthandler, tmp_path, and the
+existing simulated adapter and transport tests.
+
+**Limits.** This is an in-process Python test tripwire, **not an OS security
+boundary or sandbox**. It does not cover subprocess networking, native
+extensions/C-level networking, deliberate bypass, or references to unpatched
+callables retained before activation (for example an import-time
+`from socket import getaddrinfo`, or saved C type/method references). It is
+inactive at collection/import time, before function setup and after its undo:
+in particular session/module-scoped fixture setup/teardown outside that lifetime
+and atexit are not covered. Threads share patches only while they are installed;
+tests must join workers before teardown. The development agent's own networking
+is outside the guard. Candidate isolation remains M4; no candidate code is run.
+
+**Future 2c-2 requirements (NOT implemented).** Any separately approved loopback
+exception must be disabled by default; permit only numeric loopback addresses
+and specifically authorized test-server ports; be confined to the test lifetime,
+including server worker threads; never authorize external DNS or external
+destinations; and restore all state automatically after success or failure.
+No loopback allowlist, exception hook, certificate or server is added here.
+
 ### Decimal accounting and token measurements
 
 N7 extends `loads_strict` opt-in only; existing defaults and schema round trips
