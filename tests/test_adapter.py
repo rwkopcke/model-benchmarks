@@ -1013,9 +1013,51 @@ def test_received_header_boundaries() -> None:
         raw_outcome(headers=(("X", "é" * 65531),)).headers[0][1].encode("iso-8859-1")
         == b"\xe9" * 65531
     )
-    for headers in ((("X", "v" * 65532),), (("X", "東京"),)):
+    # Wire lines may omit the optional space and use LF; parsing enforces
+    # actual framing. The common contract only charges colon + minimal LF.
+    assert len(raw_outcome(headers=(("X", "v" * 65533),)).headers[0][1]) == 65533
+    for headers in ((("X", "v" * 65534),), (("X", "東京"),)):
         with pytest.raises(RecordError):
             raw_outcome(headers=headers)
+
+
+def test_transport_security_metadata_and_withholding() -> None:
+    assert (
+        FailureCategory(TransportFailureCategory.SECRET_EXPOSURE.value)
+        is FailureCategory.SECRET_EXPOSURE
+    )
+    assert len(ExchangeFinding) == 13
+    failure = TransportFailure(category=TransportFailureCategory.SECRET_EXPOSURE)
+    assert (
+        TransportFailure.from_json_obj(ObjectReader(failure.to_json_obj())) == failure
+    )
+    outcome = raw_outcome(
+        body_complete=False,
+        received_len=20,
+        failure=failure,
+        findings=(ExchangeFinding.CA_ENVIRONMENT_OVERRIDE,),
+    )
+    assert outcome.body == b""
+    assert outcome.received_len == 20
+    assert outcome != replace(outcome, findings=())
+    assert "CA_ENVIRONMENT_OVERRIDE" in repr(outcome)
+    for changes in (
+        {"body": b"x"},
+        {"body_complete": True},
+        {"headers": (("X", "v"),)},
+        {"findings": (ExchangeFinding.RESPONSE_BODY_WITHHELD,)},
+        {"findings": (ExchangeFinding.CA_ENVIRONMENT_OVERRIDE,) * 2},
+        {"findings": [ExchangeFinding.CA_ENVIRONMENT_OVERRIDE]},
+        {"findings": ("ca_environment_override",)},
+    ):
+        with pytest.raises(RecordError):
+            replace(outcome, **changes)
+
+
+def test_backward_utc_transport_timing_roundtrip() -> None:
+    timing = replace(measured_timing(), finished_at=AT - timedelta(days=1))
+    assert TransportTiming.from_json_obj(ObjectReader(timing.to_json_obj())) == timing
+    assert timing.elapsed_ns == 1000
 
 
 @pytest.mark.parametrize(

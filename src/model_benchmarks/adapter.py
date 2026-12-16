@@ -140,6 +140,7 @@ class TransportFailureCategory(StrEnum):
     UNSUPPORTED_ENCODING = "unsupported_encoding"
     PROTOCOL_ERROR = "protocol_error"
     REQUEST_TOO_LARGE = "request_too_large"
+    SECRET_EXPOSURE = "secret_exposure"
 
 
 class ChargeStatus(StrEnum):
@@ -479,6 +480,8 @@ class TransportTiming:
 
     Simulated elapsed nanoseconds are deterministic fixture data, never a live
     measurement.  ``started_at`` and ``finished_at`` are aware UTC datetimes.
+    T4 preserves their observed order, including backward wall-clock changes;
+    monotonic elapsed and phase offsets alone govern durations.
     """
 
     source: TimingSource
@@ -490,10 +493,8 @@ class TransportTiming:
     def __post_init__(self) -> None:
         if not isinstance(self.source, TimingSource):
             raise RecordError("expected a TimingSource", "source")
-        started = _require_utc(self.started_at, "started_at")
-        finished = _require_utc(self.finished_at, "finished_at")
-        if finished < started:
-            raise RecordError("finished_at precedes started_at", "finished_at")
+        _require_utc(self.started_at, "started_at")
+        _require_utc(self.finished_at, "finished_at")
         if type(self.elapsed_ns) is not int or self.elapsed_ns < 0:
             raise RecordError("elapsed_ns must be a non-negative integer", "elapsed_ns")
         if isinstance(self.phases, (str, bytes)) or not isinstance(
@@ -613,6 +614,10 @@ class TransportOutcome:
     are raw received values for adapter filtering; they are not safe for direct
     publication.  A transport returns this record for network and HTTP
     conditions instead of raising.
+
+    ``findings`` admits only the transport CA-environment observation. Secret
+    exposure is a failure category and requires an empty, incomplete body and
+    no headers. ``received_len`` still counts body bytes read before withholding.
     """
 
     status: int | None
@@ -623,6 +628,7 @@ class TransportOutcome:
     failure: TransportFailure | None
     timing: TransportTiming
     send_state: RequestSendState = RequestSendState.UNCERTAIN
+    findings: tuple[ExchangeFinding, ...] = ()
 
     def __eq__(self, other: object) -> bool:
         return _evidence_equal(self, other)
@@ -653,8 +659,10 @@ class TransportOutcome:
                     "received header name/value must be strings", item_path
                 )
             try:
+                # Minimal possible wire framing is ':' + LF, with no space.
+                # Only the transport's bounded raw readline knows actual length.
                 line_len = (
-                    len(name.encode("iso-8859-1")) + len(value.encode("iso-8859-1")) + 4
+                    len(name.encode("iso-8859-1")) + len(value.encode("iso-8859-1")) + 2
                 )
             except UnicodeEncodeError:
                 raise RecordError(
@@ -678,6 +686,22 @@ class TransportOutcome:
             )
         if self.failure is not None and not isinstance(self.failure, TransportFailure):
             raise RecordError("expected a TransportFailure or null", "failure")
+        if (
+            type(self.findings) is not tuple
+            or self.findings
+            not in (
+                (),
+                (ExchangeFinding.CA_ENVIRONMENT_OVERRIDE,),
+            )
+            or any(not isinstance(item, ExchangeFinding) for item in self.findings)
+        ):
+            raise RecordError("invalid transport findings", "findings")
+        if (
+            self.failure is not None
+            and self.failure.category is TransportFailureCategory.SECRET_EXPOSURE
+            and (self.body or self.body_complete or self.headers)
+        ):
+            raise RecordError("secret exposure requires withheld evidence", "body")
         if not isinstance(self.timing, TransportTiming):
             raise RecordError("expected TransportTiming", "timing")
         if not isinstance(self.send_state, RequestSendState):

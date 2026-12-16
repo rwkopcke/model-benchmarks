@@ -617,6 +617,236 @@ across chunks. Applying scans at transport/normalization boundaries and N16
 whole-body withholding remains M2b-2b/M2c work; this primitive alone is not
 complete credential detection.
 
+### M2b-2b restricted HTTPS transport (MB-M2B-002B)
+
+Implemented for deterministic verification only; **not real-network safety
+acceptance**. M2b-2c, M2c and later tasks remain PENDING. This subsection
+supersedes the historical M2b-1b normalized-header budget and backward-wall-time
+rejection above, without changing D1–D10/A1–A8/N1–N19/T1–T4.
+
+**User-approved interface resolutions for MB-M2B-002B:**
+
+- Add `TransportFailureCategory.SECRET_EXPOSURE`, reusing the existing
+  `FailureCategory` value, not creating new classification vocabulary. An
+  exposure outcome has empty body, `body_complete=False`, actual body bytes
+  read in `received_len`, truthful send/charge provenance, and **no headers**.
+  Dropping all headers is deliberately conservative: it avoids accidentally
+  retaining another unsafe value after containment stops parsing. The outcome
+  validator enforces these restrictions; no persistent schema changes.
+- Add `TransportOutcome.findings=()`, restricted to the canonical empty tuple
+  or singleton `CA_ENVIRONMENT_OVERRIDE`; reject other codes, duplicates,
+  strings and non-tuples. It participates in equality and safe metadata repr.
+  `TransportOutcome` has no JSON serializer. Existing failure serialization
+  handles the reused category. `ExchangeFinding` remains exactly 13 members.
+
+Public API: `RestrictedHTTPSTransport()` implements
+`send(request: TransportRequest, *, authorization: AuthorizationSource | None)
+-> TransportOutcome`. The production constructor accepts no endpoint or trust
+options. Fixed HTTPS host `openrouter.ai`, port 443 and path
+`/api/v1/chat/completions`; one POST, one socket/connect attempt to the first
+resolved address, one request written by an explicit owned-SSL-socket `send`
+loop, no address fallback, retry, redirect, proxy discovery, decompression or
+other calls. No HTTPConnection/sendall path remains and no second hostname
+lookup occurs: only the bounded DNS worker resolves, then TCP uses its numeric
+address and TLS uses the fixed hostname for SNI. Proxy variables are ignored.
+
+Implemented dependency direction is **adapter -> transport**, with transport
+also importing fixed `RecordError` from errors and stdlib only. It does not
+import credentials, exchange, trial or storage. Provider JSON validation,
+non-streaming JSON configuration, provider classification, normalization,
+accounting and publication remain above transport in M2c/later milestones.
+
+Before reading authorization or doing networking, revalidate the credential-free
+HTTP request, destination, structural headers and serialized-body size. Only
+the fixed approved header names/values are accepted; matching caller values
+are emitted just once. Unknown, conflicting, duplicate and injection-bearing
+headers are refused. Such programming/contract errors raise fixed `RecordError`
+outside the validation exception handler, without underlying cause/context.
+An absent, invalid or failing authorization source yields PROTOCOL_ERROR with
+NOT_SENT; the credential loader's CREDENTIAL_UNAVAILABLE mapping belongs to M2c.
+
+Authorization is retrieved only at the validated send boundary, before DNS so
+outgoing containment can prevent even a connection. The structural Protocol is
+unchanged: derive a transient exact `contains_secret` matcher from the validated
+Bearer wire value instead of requiring a concrete credential or adding a
+Protocol method. Never log/return that value; discard wire/matcher references
+on completion without claiming memory erasure. Write memoryviews (including
+chunk slices) are explicitly released before dropping the wire reference in
+finally, including on exceptions. Scan each non-Authorization
+wire header and the full outgoing body. A hit is SECRET_EXPOSURE/NOT_SENT:
+known unsafe material was contained before application bytes were written.
+
+**DNS and ownership:** a module-level lock/counter bounds active and abandoned
+lookup workers across all instances to two. Each lookup has its own result
+holder and Event; the waiting caller copies only after completion. A caller
+timeout never releases capacity; only worker-finally after the resolver returns
+or raises does. Failure to start a thread returns its unused reservation.
+Exhaustion is immediate DNS_WORKERS_EXHAUSTED/NOT_SENT, without queuing or
+connecting. Workers are daemon threads. Python cannot forcibly terminate
+blocked `getaddrinfo`; late completion cannot start networking or change an
+already returned outcome. `_dns_workers_for_testing()` inspects, never resets,
+the process count.
+
+Each invocation owns a separate lock-protected socket holder and cancelled/
+expired flags. Ownership transfers from raw to SSL socket before the explicit
+handshake; close the detached raw wrapper too. Two daemon timers target the
+overall deadline (shutdown SHUT_RDWR) and deadline plus grace (close). Finally
+makes both callbacks inert, cancels timers, closes the owned socket and any
+opened socket file. A late callback cannot touch another invocation's socket.
+Cross-thread shutdown/close effectiveness is **not established by doubles**.
+
+All budgets/durations use injected monotonic nanoseconds: DNS wait <=10 s;
+resolved-IP TCP connect <=10 s; TLS handshake timeout equals the remaining
+overall deadline, without a separate 10 s TLS limit (C2 correction, approved
+D8/N14/A7 policy). Aggregate write budget <=60 s; read inactivity <=300 s; all capped by
+remaining overall target (600 s). Grace <=2 s. The
+watchdog is best effort, not a hard 600/602-second return guarantee. Header
+slow-drip protection relies on that target. Overall expiration maps failures
+to DEADLINE_EXCEEDED, including shutdown-induced EOF, but never replaces the
+stronger SECRET_EXPOSURE containment classification. NOT_SENT requires positive
+zero-write evidence; mark UNCERTAIN immediately before the first socket send
+attempt, SENT once all wire bytes have been accepted, even if the final send
+returns after its write budget; read failures preserve SENT. The write phase
+computes a monotonic end time
+min(now + configured write_timeout_s, overall deadline). Before each send set
+the remaining phase/overall budget as the socket timeout; check again after
+a return only if bytes remain. A final successful send completes the write
+phase: mark SENT/REQUEST_SENT and proceed to the response, governed by the
+overall deadline/watchdog. If that deadline has passed, return DEADLINE_EXCEEDED
+with SENT and UNKNOWN charge, not UNCERTAIN. Bounded 64 KiB memoryview slices limit
+individual SSL writes and ensure regular progress/budget checks without copying
+the wire. Count short returns; zero is PROTOCOL_ERROR with UNCERTAIN delivery.
+Write-budget expiry while bytes remain is INACTIVITY_TIMEOUT/UNCERTAIN;
+overall expiry is DEADLINE_EXCEEDED with truthful send provenance.
+Timeout-mode SSLSocket handles readiness internally; unexpected SSLWantReadError
+or SSLWantWriteError is a failure, not a retry loop. A send exception preserves
+UNCERTAIN; subsequent response/deadline failures preserve SENT after a completed
+transmission. Charges are NOT_SENT or UNKNOWN,
+never evidence of actual billing.
+
+**T4 integration:** `TransportTiming` validates aware UTC observations but no
+longer rejects `finished_at < started_at`; both simulation call sites likewise
+preserve their clocks' observations. Phase offsets remain unique, ordered,
+nonnegative and within monotonic elapsed. Exchange/result validation already
+delegates timestamp semantics to TransportTiming; no exchange.py change was
+needed. Regression tests cover record/result serialization with forward and
+backward wall adjustments and unchanged monotonic elapsed.
+
+**Wire/framing rules:** read status/header/chunk-size/trailer lines with
+`readline(65537)` and enforce actual returned wire length <=65,536, including
+the terminating LF or CRLF. Header/status LF-only lines are accepted as by
+http.client; no fabricated colon-space-CRLF reconstruction. Obs-fold is rejected.
+Header count follows `http.client._read_headers` / `_MAXHEADERS=100`: the blank
+terminator counts, so 99 fields plus terminator are accepted, 100 fields are
+not. Trailers have their own same bound. The common TransportOutcome pair
+validator now uses only a necessary lower bound on possible wire size:
+Latin-1 name bytes + value bytes + ':' + LF <=65,536. It does **not** certify
+original line length; transport does that before trimming whitespace. This
+admits every valid no-space, optional-space/tab, LF/CRLF boundary line.
+
+Require application/json and absent/identity Content-Encoding; coding tokens
+are case-insensitive. Content-Length must be a single nonnegative decimal;
+reject duplicates and Content-Length together with Transfer-Encoding. Refuse
+declared oversize without body reads. Chunked parsing bounds size/extension and
+trailer lines, handles token/quoted extensions and BWS, rejects framing headers
+in trailers, and counts decoded payload through cap+1. EOF in chunk framing or
+payload is INCOMPLETE_BODY; malformed framing is PROTOCOL_ERROR. No-length
+responses are read-to-close through cap+1. Success cap 4 MiB, other-status cap
+64 KiB. Retain at most cap bytes and count actual payload bytes read, not
+declared lengths or transfer framing; buffered read-ahead is not a claim about
+separately measured kernel/network traffic. Interrupted bodies are incomplete.
+TLS wrapping explicitly sets `suppress_ragged_eofs=False`: missing close_notify
+raises SSLEOFError instead of masquerading as clean EOF. During body, chunk
+framing or trailer reads this is INCOMPLETE_BODY, preserving actual payload
+counts and SENT state. ConnectionError (reset, abort or broken pipe) during
+Content-Length/chunked/close-delimited payload, chunk-size/CRLF framing or trailer
+reads is likewise INCOMPLETE_BODY, never a clean read-to-close EOF. Retain the
+already scanned payload through the cap, actual received_len, SENT and UNKNOWN
+charge. A generic non-connection OSError remains PROTOCOL_ERROR: it does not
+positively identify peer interruption and may reflect local I/O failure.
+During status/headers interruption remains PROTOCOL_ERROR because
+body framing is not yet validated. A clean TLS EOF (b"" after close_notify or
+SSLZeroReturnError) terminates a read-to-close body normally. Deadline/watchdog
+override and SECRET_EXPOSURE precedence are unchanged (C1/R2 corrections).
+Precedence is SECRET_EXPOSURE, then overall expiry, then TimeoutError mapped to
+INACTIVITY_TIMEOUT, then body interruption. Detection stops immediately on a
+secret, so a subsequent reset is not read or allowed to replace containment.
+
+Scan status, every header (including unretained ones), framing and payload.
+Raw overlap catches adjacent-read splits; a separate payload-tail check catches
+secrets split across HTTP chunks despite intervening framing. N16 withholds the
+whole body and all headers on a hit. Otherwise return only the N18 header
+allowlist, <=32 entries, value <=256 UTF-8 bytes, no control-bearing values and
+never Location. Model output is not rejected merely for resembling a key.
+Underlying network/credential exception messages and chains never escape.
+
+**M2c hand-off:** map the existing SECRET_EXPOSURE value to AdapterFailure,
+WITHHELD response (body None), RESPONSE_BODY_WITHHELD finding and no normalized
+answer; pass the observed received length. Merge the safe CA observation from
+outcome.findings into exchange findings. These are documented hand-offs, not
+implemented provider processing. M2c must still decode strict provider JSON,
+scan Unicode-escaped/decoded and normalized fields, headers and final records,
+and contain any unsafe outgoing request evidence before constructing records.
+Transport raw scanning is not a substitute for those checks.
+
+**Trust/seams:** production constructs `ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)`
+(hostname checking and CERT_REQUIRED by default), explicitly sets minimum TLS
+1.2, ORs VERIFY_X509_PARTIAL_CHAIN and VERIFY_X509_STRICT into verify_flags,
+and calls `load_default_certs(ssl.Purpose.SERVER_AUTH)`. SNI is always
+openrouter.ai. This reproduces Python 3.14.7 create_default_context's client
+configuration and trust loading **without its SSLKEYLOGFILE handling**. Calling
+create_default_context and then clearing keylog_filename is unsafe: assignment
+already opens/creates the key-log file. Production never changes os.environ.
+Assert keylog_filename is None after construction; reject injected contexts
+with key logging enabled before wrapping/handshaking, alongside existing
+hostname/verification/minimum-version checks (TLS_FAILURE/NOT_SENT).
+
+Installed stdlib `ssl.py`: create_default_context lines 705–712 document options
+inherited from SSLContext and select the same client constructor; lines 725–726
+add PARTIAL_CHAIN/STRICT; 728–734 load default trust in the absence of explicit
+CA arguments; 735–739 enable environment-driven key logging. There are no
+other context-setting differences for this no-CA-arguments SERVER_AUTH use:
+the options come from the same constructor, and explicit hostname/verify-mode
+assignments in the helper equal its client defaults. Its CLIENT_AUTH and
+explicit-CA branches are intentionally not used. The factory's explicit TLS 1.2
+minimum equals this installed helper's default. Tests compare verify_flags,
+options, check_hostname, verify_mode, minimum_version and maximum_version with
+the helper when SSLKEYLOGFILE is unset. load_default_certs lines 530–546 have
+Windows/Linux branches; on macOS it calls set_default_verify_paths (line 546).
+Standard OpenSSL
+SSL_CERT_FILE/SSL_CERT_DIR may influence that trust; observe presence (including
+empty values) at request time and flag CA_ENVIRONMENT_OVERRIDE. No environment
+values/paths are retained in outcomes. Optional explicit production regular-file
+CA bundles are **deferred and unimplemented**; no production CA-bundle option.
+Private `_for_testing(_Dependencies(...))` injects resolver/socket/context,
+monotonic/UTC clocks, worker/Event primitives, timer scheduler and an observation
+environment mapping. These are trusted code seams, not a hostile-code sandbox or
+URL override. No public host/port/CA configuration or loopback configuration is
+implemented here; any future such configuration must have the approved explicit
+loopback-only gate and separate synthetic trust, never alter production defaults.
+
+**M2b-2c limitations:** no real DNS/socket/TLS/HTTP, certificate production or
+loopback verification occurred. Still mandatory: real SSL fd detachment/closure,
+certificate-chain/hostname/SNI/minimum-TLS verification, resolved-address/no-second-
+lookup behavior, TCP/TLS/write/header/body stalls, inactivity and slow-drip,
+actual ragged-EOF behaviour on real TLS sockets,
+partial TLS writes and premature EOF, real-socket aggregate write deadline and
+reset behaviour, actual wire framing, concurrent SSL
+shutdown/force-close with buffered-file references, timer races/latency and
+cleanup on the target OS. Simulations do not establish a hard return deadline.
+This sequential transport does not read responses while its write loop is in progress:
+if writing fails, any unread early peer response is unavailable, delivery is
+UNCERTAIN, and no status is fabricated. The current common interface cannot
+represent an *observed* status alongside UNCERTAIN; any future duplex/early-read
+support needs a separately authorized interface decision, not relabeling SENT.
+External/live API behavior and provider processing remain outside M2b-2c too.
+
+**MB-M2B-002B-R2 corrections:** prior simulated acceptance was reopened for
+cumulative write-budget enforcement, SSLKEYLOGFILE side effects and body-reset
+classification. Deterministic partial-write/reset doubles and local-only TLS
+context/file tests cover the corrections; simulated verification does not
+establish real HTTPS safety. M2b-2c remains separately authorized and PENDING.
+
 ### Decimal accounting and token measurements
 
 N7 extends `loads_strict` opt-in only; existing defaults and schema round trips

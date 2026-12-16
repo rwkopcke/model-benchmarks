@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a COMPLETE by orchestrator acceptance; M2b-2b/2c PENDING. |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c), accepted by orchestrator after MB-M2B-002B-R2 and correction 1; M2b-2c, M2c and later PENDING. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1276,8 +1276,8 @@ or live validation is authorized here.
 | M2b-0 (`MB-M2B-000`) | senior-coder | COMPLETE | accepted by orchestrator; user checkpoint 727a942. |
 | M2b-1a (`MB-M2B-001A`) | senior-coder | COMPLETE | Accepted by orchestrator (independent gate rerun, 750 passed); user checkpoint 3bda764. |
 | M2b-1b (`MB-M2B-001B`) | junior-coder (initial + correction 1); senior-coder (R2) | COMPLETE | Accepted by orchestrator after MB-M2B-001B-R2; pytest 865 passed; final checkpoint cded30a. |
-| M2b-2a (`MB-M2B-002A`) | senior-coder | COMPLETE | Accepted by orchestrator; explicit credential access only; awaiting user checkpoint commit. |
-| M2b-2b | senior-coder | PENDING | Restricted HTTPS transport; depends on acceptance of 2a. |
+| M2b-2a (`MB-M2B-002A`) | senior-coder | COMPLETE | Accepted by orchestrator after external source review; checkpoint 224b32c. |
+| M2b-2b (`MB-M2B-002B`) | senior-coder | COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c) | Accepted by orchestrator after R2 and correction 1; independent gate passed, 1213 tests; awaiting user checkpoint commit. Superseded C1/C2 acceptance (1166 tests) preserved below. |
 | M2b-2c | senior-coder | PENDING | Network guard, synthetic loopback certificates and mandatory real-loopback HTTPS verification; depends on 2b. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
@@ -1957,3 +1957,645 @@ action: user checkpoint commit, then M2b-2b (still PENDING; it must measure the
 actual wire header line against the http.client limits and enforce T1/T4).
 M2b-2b/2c remain PENDING. This ledger-only acceptance update does not change
 implementation or rerun the functional gate.
+
+## Task record: MB-M2B-002B — M2b-2b restricted HTTPS transport
+
+- Status: **COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c)**.
+  Historical orchestrator acceptance after C1/C2 (1166 tests) is superseded/
+  reopened by external source review; its evidence remains below. Orchestrator
+  accepted R2 and correction 1 after independent verification (1213 tests),
+  superseding the REOPENED → READY FOR VERIFICATION status. Real HTTPS
+  safety verification remains PENDING in M2b-2c.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Starting state independently confirmed on initial inspection and resumption:
+  branch `benchmark-harness-development`, clean working tree, HEAD
+  `224b32c5bc0274fadb4e1ede7fe317ee0df26db8`; uv.lock SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`; Python 3.14.7, uv 0.13.13.
+  The orchestrator supplied acceptance of M2b-2a after external source review;
+  this checkpoint resolves older awaiting-commit entries above. This task did
+  not repeat the external review. Baseline 1009 tests was supplied by
+  orchestrator; the final full suite below independently exercises that baseline.
+- Initial read-only STOP: existing TransportFailureCategory could not convey
+  SECRET_EXPOSURE, and TransportOutcome could not convey the required CA
+  environment observation. A local diagnostic confirmed rejection of the
+  existing FailureCategory.SECRET_EXPOSURE and exactly 13 ExchangeFinding codes.
+  No files changed during that STOP. The user subsequently approved both narrow
+  interface resolutions and authorized resumption; no unresolved STOP on these.
+
+### User-approved resolutions and existing-interface changes
+
+- `adapter.py`, TransportFailureCategory: add SECRET_EXPOSURE using the already
+  approved FailureCategory value; subset relationship and JSON round-trip tested.
+  No new ExchangeFinding, FailureCategory or persistent schema vocabulary.
+- `adapter.py`, TransportOutcome: user-approved optional `findings=()` accepts
+  only canonical empty/singleton CA_ENVIRONMENT_OVERRIDE tuples. Reject other
+  codes, duplicate codes, strings and non-tuples; include metadata in equality
+  and safe repr. No TransportOutcome JSON form exists to update.
+- `adapter.py`, TransportOutcome containment validator: SECRET_EXPOSURE requires
+  empty body, body_complete False and no headers; actual body bytes read remain
+  in received_len with truthful send/charge state. Drop **all** headers on a hit
+  to avoid another unsafe value surviving early containment. Existing count,
+  phase, body-size and send-state validation is not weakened. Outgoing exact
+  secret detection also uses SECRET_EXPOSURE/NOT_SENT before any DNS/connect.
+- `adapter.py`, TransportTiming: implement approved T4 by retaining both aware
+  UTC observations even when reversed. Monotonic elapsed and ordered, unique,
+  nonnegative phase offsets <=elapsed remain authoritative.
+- `adapter.py`, raw header pair accounting: replace name+value+4 reconstruction
+  with the necessary lower bound name+value+2 (colon and minimal LF), in Latin-1.
+  This no longer excludes legitimate no-space/LF or no-space/CRLF boundary lines;
+  transport separately measures the actual wire length before normalization.
+- `simulation.py`: remove only the two backward-wall-clock rejection branches,
+  in ScriptedTransport.send and SimulatedAdapter.invoke; preserve elapsed/phase
+  rules and the fixed-step helper's existing nonnegative-step contract.
+- `exchange.py`: **unchanged**. Inspection and added round-trip regressions
+  establish that exchange/result timing delegates to TransportTiming already;
+  its existing SECRET_EXPOSURE -> WITHHELD invariant is exercised by a transport
+  outcome flowing through build_exchange/dump/load.
+
+### Files, design and tests
+
+- New: `src/model_benchmarks/transport.py`, `tests/test_transport.py`.
+- Modified: `src/model_benchmarks/adapter.py`,
+  `src/model_benchmarks/simulation.py`, `tests/test_adapter.py`,
+  `tests/test_exchange.py`, `tests/test_simulation.py`, `docs/architecture.md`,
+  and this ledger. No other files authorized or changed.
+- Public API: RestrictedHTTPSTransport() implements ModelTransport.send with
+  the existing request/authorization signature. No endpoint or production CA
+  options. Dependency direction adapter -> transport, plus errors and stdlib;
+  no credentials/exchange/trial/storage imports in transport.
+- Private trusted _Dependencies/_for_testing seams inject DNS, sockets, SSL
+  context, clocks, timers, worker/Event primitives and environment observation.
+  Production uses fixed OpenRouter destination, one resolved-address connection,
+  one sendall, no retries/fallback/redirects/proxies. Standard context retains
+  hostname verification, CERT_REQUIRED and minimum TLS 1.2. Standard OpenSSL CA
+  environment variables may influence trust and produce the request-time finding;
+  no environment values are retained. Explicit regular-file production CA-bundle
+  configuration is user-deferred and unimplemented; no loopback configuration
+  was added or exercised.
+- A process counter/lock bounds running plus abandoned DNS lookups to two.
+  Caller timeout never frees a slot; worker-finally does, with start failure
+  returning an unused reservation. Separate Event/result holders prevent late
+  requests/result mutation. A per-invocation locked socket owner and cancelled
+  flag make the shutdown-at-deadline / close-after-grace timers inert on cleanup.
+- Actual bounded wire reads enforce line 65,536 / header-count 100 including
+  blank terminator; obs-fold rejected. Single strict decimal Content-Length,
+  bounded chunk extensions/trailers and read-to-close; reject CL+TE and duplicate
+  lengths; actual payload counts, cap+1 detection, incomplete EOF and no unsafe
+  body_complete. N18 filtering never retains Location.
+- Structural AuthorizationSource stays unchanged. Derive a transient exact
+  contains_secret matcher from its validated wire Bearer value; scan outgoing
+  fields and received status/header/framing/payload, including adjacent read and
+  dechunked payload splits. Do not pattern-reject ordinary model answers.
+  Underlying exception diagnostics/chains never escape; memory erasure is not
+  claimed. M2c still owns escaped JSON/normalized/final-record scanning, safe
+  outgoing request evidence, withholding construction and CA-finding hand-off.
+
+Test inventory mapped to the original 1–18 acceptance list:
+
+| Items | Deterministic coverage in tests/test_transport.py |
+| --- | --- |
+| 1–2 | Fixed destination/wire headers, no constructor override/CA option, request size and illicit mutation revalidation, injection/duplicates/conflicts/unknown headers; authorization and networking not called on rejection. |
+| 3–4 | Local standard-context attributes; insecure context refusal; all proxy variable variants irrelevant; request-time CA observation with injected mapping. |
+| 5–6 | DNS success/failure/start failure/wait caps; blocked Event resolvers; abandoned workers across instances; simultaneous invocations synchronized with a Barrier/Events; immediate exhaustion; finally release/explicit joins and count back to zero. |
+| 7–8 | Connect/wrap/handshake/write/status/header/body failures; phase timeout caps; shared connect/TLS budget; injected monotonic timers; shutdown then force-close, cancellation/inert late callbacks, next-invocation isolation, EOF/deadline precedence. |
+| 9–10 | Backward/forward UTC with unchanged monotonic elapsed; exact request 1 MiB and success 4 MiB/error 64 KiB boundaries, all three body-framing modes, cap+1 and declared oversize unread. |
+| 11–12 | Exact 65,536/65,537-byte status/header/extension lines, LF/CRLF, no/multiple spaces/tabs, controls/obs-fold, header/trailer counts; strict CL including huge leading zeros, duplicate/CL+TE rejection, chunk extensions/BWS/quoted values/trailers, malformed framing, incomplete payload and framing EOF. |
+| 13–14 | One connection/write, no address fallback, redirect/retry/Location; NOT_SENT/UNCERTAIN/SENT and unknown-progress partial writes; charge NOT_SENT/UNKNOWN only; read failure remains SENT. |
+| 15–16 | Exact secret in body/status/allowed and unretained headers/trailers, HTTP chunks and one-byte reads, outgoing body/header; whole withholding and actual counts; ordinary key-like answer allowed; safe repr, credential/network exception containment and nested validation cause/context removal. |
+| 17–18 | Opened file/raw and separate SSL socket cleanup; every scheduled watchdog cancelled/inert; DNS slots zero; actual outcome converted through existing WITHHELD exchange builder/loader. |
+
+Existing tests adjusted (no others):
+
+1. `test_received_header_boundaries` retains 100/101 and Latin-1 checks; replace
+   the old reconstructed-line rejection at value length 65,532 with acceptance
+   through 65,533 and rejection at 65,534, matching minimal colon+LF framing.
+2. `test_timing_and_simulated_finding_required` retains simulated-finding checks;
+   replace backward-UTC rejection with exact observation/zero-elapsed retention,
+   as explicitly required by T4. New +/-one-day exchange/result round trips,
+   timing JSON round trip and both simulation paths provide replacement coverage.
+3. `test_scripted_transport_failure_categories` automatically gains the new
+   SECRET_EXPOSURE enum case; **no assertions changed**.
+
+Total additions: **144 cases** = 138 new transport + 2 adapter + 2 exchange +
+1 simulation + 1 automatic enum case. All 1009 baseline cases remain exercised,
+with the two specifically approved expectation corrections above.
+
+### Actual verification commands (2026-12-15/16)
+
+All uv commands were locked/no-sync/offline; no provisioning or downloads.
+Initial Git/branch/HEAD/hash, uv version, interpreter and uv-check-help commands
+all exited 0 with the starting values above. Read/grep/glob/source-diff inspection
+performed no changes. One patch had a nonexistent mistyped target and another
+mistyped absolute target was denied by the external-directory guard; both were
+no-ops. Correct repository-relative authorized paths were then used, with no
+permission/configuration change or attempted access to an actual external file.
+
+| Exact command | Exit(s) | Actual output, in execution order |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format src/model_benchmarks/adapter.py src/model_benchmarks/simulation.py src/model_benchmarks/transport.py tests/test_adapter.py tests/test_simulation.py tests/test_transport.py` | 0, 0 | 5 reformatted/1 unchanged; then 2 reformatted/4 unchanged. |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py tests/test_adapter.py tests/test_simulation.py` | 0, 0 | 180 passed in 0.56s; then 194 passed in 0.52s; no failed/skipped cases. |
+| `uv run --locked --no-sync --offline ruff check .` | 1, 0, 1, 0 | Initial 6 findings (2 import sorting, 4 suppress simplifications); clean after correction; later 2 findings (split regex literal E501, final wire-reference cleanup F841); corrected, All checks passed. |
+| `uv run --locked --no-sync --offline mypy` | 1, 0, 0 | Initial 6 errors in new files (private http.client constant stubs, BinaryIO/read1 typing, BytesIO override); typed buffered reader, explicit matching limits and compatible override corrected these; later no issues in 23 files. |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0, 0 | All checks passed; experimental-command warning only. |
+| `uv run --locked --no-sync --offline ruff format src/model_benchmarks/adapter.py src/model_benchmarks/simulation.py src/model_benchmarks/transport.py tests/test_adapter.py tests/test_exchange.py tests/test_simulation.py tests/test_transport.py` | 0 each | 3 reformatted/4 unchanged; then 7 unchanged; then 3 reformatted/4 unchanged. |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py tests/test_adapter.py tests/test_exchange.py tests/test_simulation.py` | 1, 0 | 254 passed/1 failed in 0.92s: the historical exchange test still expected backward UTC rejection. Approved T4 replacement above; next 256 passed in 0.75s, no skips. |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0, 0 | 38 files already formatted on both runs. |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1153 passed in 4.41s, 0 failed, 0 skipped. |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` | 0 | 138 passed in 0.09s, 0 failed, 0 skipped. |
+
+First complete five-command gate: format 38 files, lint clean, mypy 23 files,
+ty clean, pytest 1153 passed; each exit 0. A subsequent test-only import cleanup
+uses the credential module attribute, respecting the accepted reload-test note;
+the final post-ledger gate below verified that source/test tree.
+
+Final post-ledger gate (each command run individually, exit 0):
+
+| Exact command | Actual result |
+| --- | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 38 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | Success: no issues found in 23 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | All checks passed; experimental-command warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 1153 passed in 4.40s; 0 failed, 0 skipped |
+
+Only ledger status/results text changed after this gate. Independent acceptance
+remains with orchestrator; M2b-2c, M2c and later remain PENDING.
+Final supplementary rerun: `shasum uv.lock`,
+`grep -n dependencies pyproject.toml`,
+`git status --short --untracked-files=all`, `git diff --check`, `ls -A results`,
+and `git diff --stat 224b32c` all succeeded. Hash/dependencies remained unchanged,
+status listed precisely the nine authorized files, whitespace check was clean
+and results remained empty. Diff stat listed seven tracked files; the two new
+untracked transport files remain separately identified by status.
+
+Supplementary commands, each exit 0: `shasum uv.lock` returned the unchanged hash;
+`grep -n dependencies pyproject.toml` returned `10:dependencies = []`;
+`git status --short --untracked-files=all` listed only authorized source/test/docs;
+`git diff --check` and `ls -A results` produced no output;
+`git diff --stat 224b32c` showed 6 tracked files, 291 insertions/18 deletions
+before this ledger update (new transport/test files are untracked, so not shown
+by ordinary diff stat). `git diff --` over the five existing Python files was
+also inspected, exit 0, confirming only the described adjustments/additions.
+
+### Limitations and recommended next action
+
+- No real DNS, sockets, TLS handshake, HTTP, loopback or live API calls. Local
+  standard CA loading is the expressly authorized TLS-attribute test only.
+  All credentials are synthetic, not real credential/config access. No installs,
+  dependencies/config changes, certificate generation/OpenSSL, candidate-code
+  execution, subprocess networking, sleeps, Git commits/pushes/merges or branch
+  changes. Only ordinary pytest/type/lint caches were incidentally generated.
+- M2b-2c must establish real trust/SNI/hostname/minimum TLS, resolved-address
+  connection behavior, raw->SSL fd ownership and closure, real partial writes,
+  TCP/TLS/write/header/body stalls, inactivity/slow-drip, framing/EOF, and genuine
+  cross-thread SSL shutdown/force-close with buffered files and timer races on
+  this OS. Python cannot kill abandoned DNS; the 600-second target plus 2-second
+  grace is **not a guaranteed hard return deadline**. Mocks prove none of these
+  real-network behaviors. Certificate fixtures/loopback setup remain deferred.
+- The sequential implementation does not read HTTP responses during sendall.
+  An unread early peer response after a failed write is unavailable, with
+  UNCERTAIN send state and no fabricated status. The interface still cannot
+  represent an observed status with UNCERTAIN; any future duplex/early-read
+  support requires a separate interface decision. None was implemented.
+- M2c must implement strict provider JSON/escaped-value/normalized/final-record
+  secret scanning and safe outgoing request evidence, map SECRET_EXPOSURE to
+  WITHHELD/no answer and merge the safe CA finding. No provider work was done.
+- Recommended next action: orchestrator independent source/gate review, then
+  separately authorize mandatory M2b-2c real-loopback verification. M2b-2c,
+  M2c and later remain PENDING. Runtime model remains unverified.
+
+### MB-M2B-002B correction round 1 — C1/C2
+
+- Agent senior-coder; configured `openai-direct/gpt-6.1-sol`, no override;
+  runtime model not verified. Working branch remains
+  `benchmark-harness-development`; prior uncommitted task changes preserved.
+- Orchestrator reported independent gate success (1153 tests) and requested
+  these two focused corrections. Historical implementation descriptions and
+  test counts above describe the pre-correction tree; this entry supersedes
+  the shared TCP/TLS 10-second budget claims, not the approved policy table.
+- **C1 root cause:** wrap_socket omitted suppress_ragged_eofs, whose True
+  default hides missing close_notify as empty reads. Read-to-close then treated
+  interrupted TLS as complete. Unhidden SSLEOFError also lacked a body-phase
+  classification and fell through to PROTOCOL_ERROR.
+  Correction: explicitly disable ragged-EOF suppression; classify SSLEOFError
+  during body payload/chunk framing/trailers as INCOMPLETE_BODY. Status/header
+  interruption remains PROTOCOL_ERROR because body framing is not validated
+  yet. Normalize SSLZeroReturnError from payload reads to clean EOF, allowing
+  read-to-close completion but not missing framed bytes. Deadline/watchdog
+  override and SECRET_EXPOSURE precedence are unchanged.
+- **C2 root cause:** a local connect-end timestamp incorrectly imposed one
+  10-second budget on TCP plus TLS, contrary to approved D8/N14/A7. Removed
+  that timestamp/post-handshake rejection. TCP retains min(10 s, remaining);
+  immediately before handshake set the SSL socket timeout to the remaining
+  overall deadline. TimeoutError during TLS remains TLS_FAILURE unless overall
+  expiration/watchdog makes it DEADLINE_EXCEEDED. No new limit was introduced.
+- Changed in this round only: `src/model_benchmarks/transport.py`,
+  `tests/test_transport.py`, `docs/architecture.md`, and this ledger.
+  Architecture documents C1/C2 and explicitly defers actual ragged-EOF
+  behaviour on real TLS sockets to mandatory M2b-2c verification.
+- Adjusted tests: both wrap_socket doubles now require/assert
+  suppress_ragged_eofs=False. Renamed shared-budget test to
+  test_remaining_caps_and_tls_deadline_budget; retain near-deadline caps,
+  simulate actual TCP timeout instead of imposing a post-connect TLS rejection,
+  and assert TCP=10 / TLS=598 after two seconds of connect. Default phase
+  timeout expectation changes from [10,10,60] to [10,600,60]. Rename former
+  late-TLS-rejection test to accept an 11-second handshake inside the overall
+  deadline, asserting [10,600,60] and one write. These expectation changes
+  align with the approved policy, not a relaxation of that policy.
+- Added 13 deterministic cases: ragged EOF after actual bytes in close-delimited,
+  Content-Length and chunked bodies; chunk terminator/next-size/trailer reads;
+  status/header classification; clean b""/SSLZeroReturnError completion;
+  watchdog precedence; TLS timeout classification before/at overall expiration.
+  Existing simultaneous secret/deadline precedence coverage is retained.
+- Initial correction-round checks, all exit 0: `git status --short --untracked-files=all`
+  (same nine authorized task files), `git branch --show-current` (authorized
+  branch), `uv --version` (0.13.13),
+  `uv run --locked --no-sync --offline python --version` (3.14.7),
+  `uv check --help >/dev/null` (supported).
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/transport.py tests/test_transport.py`
+  — exit 0, 2 files reformatted.
+- `uv run --locked --no-sync --offline pytest -q tests/test_transport.py`
+  — exit 0, **151 passed in 0.14s**, 0 failed/skipped.
+- Full correction-round gate and supplementary results follow. Status is
+  **READY FOR VERIFICATION**, subject to independent orchestrator verification;
+  M2b-2c, M2c and later remain PENDING. No real networking or other prohibited
+  operations occurred; ordinary verification caches only.
+
+Each required command ran individually; all exited 0, with no failed or
+unexecuted checks in this correction round:
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 38 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | 0 | Success: no issues found in 23 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental-command warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1166 passed in 4.48s; 0 failed, 0 skipped |
+| `shasum uv.lock` | 0 | Unchanged SHA-1 d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5 |
+| `git status --short --untracked-files=all` | 0 | Same nine authorized task files; this round edits only the four listed above |
+| `git diff --check` | 0 | No output; clean |
+| `ls -A results` | 0 | No output; empty |
+
+Only this ledger's status/results text changed after the gate. No acceptance
+or COMPLETE decision made; recommended next action is orchestrator independent
+review of C1/C2, then separately authorized M2b-2c real-TLS verification.
+
+### MB-M2B-002B — orchestrator acceptance after correction round 1
+
+Historical acceptance, **superseded/reopened by MB-M2B-002B-R2** below. The
+1166-test evidence and original acceptance decision are preserved verbatim.
+
+Accepted by orchestrator after correction round 1 (C1: suppress_ragged_eofs=False with SSLEOFError body interruption → INCOMPLETE_BODY; C2: TLS timeout aligned with the approved text, i.e. remaining overall deadline, connect still ≤10 s).
+
+The orchestrator reviewed the actual transport.py, the adapter.py and simulation.py diffs, and the tests (DNS process-wide accounting, watchdog ownership, deadlines, wire-header and body boundaries, send provenance, secret containment, exception sanitization). It independently reran the gate:
+- ruff format: 38 files, exit 0;
+- ruff check: exit 0;
+- mypy: 23 files, exit 0;
+- uv check (ty 1.4.0): exit 0;
+- pytest: 1166 passed, 0 failed or skipped.
+
+Confirmed separately:
+- uv.lock d2ffc7ee… unchanged;
+- dependencies = [];
+- non-authorized tracked files match the 224b32c hashes;
+- results/ empty;
+- git diff --check clean;
+- only the 9 authorized files changed.
+
+User-approved interface decisions: TransportFailureCategory.SECRET_EXPOSURE (an existing value) and TransportOutcome.findings (CA_ENVIRONMENT_OVERRIDE only).
+
+A separate tester was NOT REQUIRED at this stage: simulation only, with tester verification at the M2b-2c/M2d boundary. This acceptance is NOT real-network or TLS safety evidence. Awaiting user checkpoint commit.
+
+The evidence above is the orchestrator's supplied acceptance evidence, not a new
+gate or source review performed for this ledger-only update. It supersedes the
+earlier awaiting-review recommendations while preserving their history.
+
+#### Accepted non-blocking notes
+
+- (a) Connect uses only the first resolved address, with no fallback. On hosts
+  with broken IPv6 this can fail every request; review with real-network
+  evidence (M2b-2c/M2e).
+- (b) SSLSocket.sendall applies timeouts per chunk, so slow writes are bounded
+  by the watchdog rather than the 60 s figure as a total; verify in M2b-2c.
+  **Superseded by R2-1:** promoted to a focused correction requiring a cumulative
+  write budget now; real-socket aggregate deadline behavior remains M2b-2c.
+- (c) 1xx responses (e.g. 103 Early Hints) are treated as PROTOCOL_ERROR. This is
+  acceptable because no Expect header is sent; revisit if observed live.
+- (d) Non-JSON error responses (e.g. an HTML 502) yield PROTOCOL_ERROR with
+  status preserved and body discarded, per the approved application/json
+  requirement; M2c maps by status.
+- (e) Write timeouts map to INACTIVITY_TIMEOUT; there is no separate write
+  category, by design.
+- (f) The transport already applies the N18 allowlist to TransportOutcome.headers,
+  so M2c cannot see other headers; this is consistent with the provider reference.
+
+#### Next action
+
+User checkpoint commit, then authorization of M2b-2c (network guard, synthetic
+loopback certificates, mandatory real-loopback HTTPS verification, including
+the deferred items listed in the architecture). M2b-2c, M2c and later stay
+PENDING. This acceptance update changes only docs/development-progress.md;
+the functional gate is intentionally not rerun for this ledger-only edit.
+
+## Task record: MB-M2B-002B-R2
+
+- Status: **COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c)**.
+  Accepted by orchestrator after R2 and correction 1, superseding the prior
+  REOPENED → READY FOR VERIFICATION status. External source review reopened
+  the prior M2b-2b simulated acceptance; the C1/C2 acceptance and 1166-test
+  evidence above are historical and superseded, not erased. This status records
+  the supplied orchestrator decision, not implementation-agent acceptance.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Starting branch independently confirmed: `benchmark-harness-development`;
+  HEAD `224b32c` supplied by orchestrator. All nine pre-existing uncommitted
+  paths were preserved. This round edits **only** `src/model_benchmarks/transport.py`,
+  `tests/test_transport.py`, `docs/architecture.md`, and this ledger.
+- M2b-2c, M2c and later remain **PENDING**. Next action: user checkpoint commit,
+  then authorization of M2b-2c; no checkpoint commit performed.
+
+### Reproduction before correction (all three confirmed)
+
+Added three tests against the unchanged transport, then ran:
+
+`uv run --locked --no-sync --offline pytest -q tests/test_transport.py -k 'r2_cumulative_write_budget_reproduction or r2_keylog_environment_never_creates_file or r2_reset_body_reproduction'`
+
+Exit **1**, **3 failed, 151 deselected in 0.25s** (no skips):
+
+- **R2-1:** a socket double reproduced installed SSLSocket.sendall's loop with
+  individually successful partial sends advancing the injected clock by 31 s,
+  31 s, then 0 s. The old code returned failure=None, body_complete=True and
+  SENT after **62 s**, despite write_timeout_s=60. The expected timeout failed.
+  The temporary sendall reproduction method was removed after confirmation;
+  the retained regression uses the corrected explicit send loop.
+- **R2-2:** setting SSLKEYLOGFILE to tmp_path/keys.log and calling the real
+  `_standard_context` created that file before any handshake. The assertion
+  that the file must not exist failed. Local file only; no network was used.
+- **R2-3:** ConnectionResetError after receiving `abc` under Content-Length: 5
+  returned PROTOCOL_ERROR, BODY_COMPLETE phase, body_complete=False,
+  received_len=3, SENT/UNKNOWN. Expected INCOMPLETE_BODY failed.
+
+### Corrections and tests
+
+- **R2-1 root cause/correction:** HTTPConnection.send delegated to SSL sendall,
+  whose Python 3.14.7 loop calls send repeatedly without subtracting cumulative
+  elapsed time. Removed HTTPConnection/import entirely. `_Attempt.write`
+  computes min(now + configured write budget, overall deadline), sets decreasing
+  remaining budgets before each owned-socket send, counts accepted bytes and
+  checks after each return while bytes remain (correction 1 below supersedes
+  the initial erroneous final-return check). 64 KiB slices bound per-call work
+  and provide regular checks without copying the credential-bearing buffer.
+  Short sends advance the offset, zero is a fixed PROTOCOL_ERROR/UNCERTAIN.
+  Write expiry maps to existing INACTIVITY_TIMEOUT; overall expiry/watchdog
+  still override as DEADLINE_EXCEEDED. NOT_SENT persists through timeout setup;
+  immediately before a first send mark UNCERTAIN, and mark SENT once all bytes
+  were accepted, even if the final call returns late (correction 1).
+  SSLWantRead/WriteError is not retried:
+  timeout-mode SSL handles readiness internally; unexpected escapes fail with
+  existing PROTOCOL_ERROR. Scoped parent/chunk memoryviews release on success
+  or exception; wire references are dropped in finally, with no erasure claim.
+  Only the existing bounded resolver performs a hostname lookup; connect uses
+  its numeric address, with fixed SNI. No implicit HTTPConnection lookup exists.
+- **R2-2 root cause/correction:** create_default_context consults SSLKEYLOGFILE
+  and assigning keylog_filename already opens/creates the file. Construct
+  SSLContext(PROTOCOL_TLS_CLIENT) instead, set minimum TLS 1.2, OR in
+  VERIFY_X509_PARTIAL_CHAIN and VERIFY_X509_STRICT and load_default_certs for
+  SERVER_AUTH; assert keylog_filename is None. Refuse a key-logging injected
+  context before wrap/handshake (TLS_FAILURE, NOT_SENT, zero writes).
+  Production does not modify os.environ. Standard CA environment influence and
+  CA_ENVIRONMENT_OVERRIDE observation remain unchanged.
+- **R2-3 root cause/correction:** body-phase ConnectionError fell into the
+  generic PROTOCOL_ERROR handler. Classify ConnectionError and SSLEOFError in
+  BODY_COMPLETE phase as INCOMPLETE_BODY, covering payload, size/CRLF framing,
+  trailers and read-to-close (reset is not clean EOF). TimeoutError precedes
+  body-interruption classification; overall deadline and SECRET_EXPOSURE retain
+  precedence. Already scanned partial payload/counts remain, with SENT/UNKNOWN.
+  Generic non-connection OSError intentionally remains PROTOCOL_ERROR: it may
+  indicate local I/O failure and is not positive evidence of peer interruption.
+  Malformed framing and ragged-EOF tests are unchanged.
+- Added **46 cases**, transport suite **151 → 197**, full suite **1166 → 1212**:
+  cumulative/lowered/overall write budgets; exact full wire after short writes;
+  decreasing timeouts; partial exceptions, zero progress, late final send;
+  setup-before-attempt provenance; chunk bounds and memoryview release on both
+  success/failure; absent/pre-existing key-log files, stdlib guard, six context
+  attributes; injected key-log refusal; reset/abort/broken-pipe across six body/
+  framing positions; deadline/reset precedence and immediate secret containment.
+- Existing assertions changed: **none**. Sock's test-double API changed from
+  sendall to send returning accepted length and accumulating wire; Context
+  gained keylog_filename=None. The insecure-context test adds a key-log case
+  and a no-wrap assertion. Existing generic-OSError mapping, ragged EOF,
+  malformed framing, watchdog and secret/deadline assertions remain intact.
+  A reset after a detected secret is unreachable because detection raises
+  immediately; the new test proves the later reset hook is never reached.
+
+### Installed stdlib evidence and attribute comparison
+
+Python **3.14.7**, stdlib file:
+`/Users/richardkopcke/.local/share/uv/python/cpython-3.14.7-macos-aarch64-none/lib/python3.14/ssl.py`.
+Inspected source confirms:
+
+- create_default_context lines **705–712**: default options inherited from
+  SSLContext, same PROTOCOL_TLS_CLIENT constructor, CERT_REQUIRED/hostname True.
+- Lines **725–726**: OR VERIFY_X509_PARTIAL_CHAIN and VERIFY_X509_STRICT.
+- Lines **728–734**: with no explicit CA arguments, load_default_certs(purpose).
+- Lines **735–739**: read SSLKEYLOGFILE; when nonempty and environment is not
+  ignored, assign context.keylog_filename. The failing reproduction and retained
+  stdlib guard prove that this opens/creates the file before any TLS operation.
+- load_default_certs lines **530–546**: platform-specific Windows/Linux branches;
+  macOS reaches **set_default_verify_paths at 546**. SSL_CERT_FILE/SSL_CERT_DIR
+  influence remains. No explicit CA inputs or CLIENT_AUTH branch are used here.
+- SSLSocket.send lines **1237–1246** delegate SSL sends to `_sslobj.write`;
+  sendall lines **1271–1276** loop over sends without a cumulative deadline.
+- Remaining context-setting differences for the selected SERVER_AUTH/no-explicit-
+  CA branch: none beyond deliberately omitting key logging and explicitly setting
+  the TLS 1.2 minimum (equal to the installed default). Options and cipher
+  defaults come from the same SSLContext constructor; helper hostname/verify-mode
+  assignments equal that constructor's client defaults. Verification flags and
+  default trust loading are reproduced, not weakened.
+
+Local attribute diagnostic (SSLKEYLOGFILE unset only in diagnostic/test scope)
+and parameterized tests found identical values:
+
+| Attribute | Both contexts |
+| --- | --- |
+| verify_flags | 557088: STRICT, TRUSTED_FIRST, PARTIAL_CHAIN |
+| options | 2186412112: NO_COMPRESSION, ENABLE_MIDDLEBOX_COMPAT, CIPHER_SERVER_PREFERENCE, NO_SSLv3, OP_ALL |
+| check_hostname | True |
+| verify_mode | CERT_REQUIRED (2) |
+| minimum_version | TLSv1_2 (771) |
+| maximum_version | MAXIMUM_SUPPORTED (-1) |
+| keylog_filename | None |
+
+Exact diagnostic commands (each exit **0**, no test counts):
+
+```sh
+uv run --locked --no-sync --offline python -c 'import inspect, ssl; print(ssl.__file__); targets=(ssl.create_default_context, ssl.SSLContext.load_default_certs, ssl.SSLContext.__new__, ssl.SSLSocket.send, ssl.SSLSocket.sendall); [(print("\n"+f.__qualname__), [print(f"{n}: {s}") for n,s in enumerate(inspect.getsourcelines(f)[0], inspect.getsourcelines(f)[1])]) for f in targets]'
+uv run --locked --no-sync --offline python -c 'import os, ssl; from unittest.mock import patch; from model_benchmarks.transport import _standard_context; env = {k: v for k, v in os.environ.items() if k != "SSLKEYLOGFILE"}; attrs = ("verify_flags", "options", "check_hostname", "verify_mode", "minimum_version", "maximum_version", "keylog_filename"); exec("with patch.dict(os.environ, env, clear=True):\n actual = _standard_context()\n expected = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)\n for name in attrs:\n  a, b = getattr(actual, name), getattr(expected, name)\n  print(name, repr(a), repr(b), a == b)\n  assert a == b")'
+```
+
+### Actual verification commands and integrity
+
+All commands run from the project root; no sync/download/install. Initial
+preflight commands below were issued together, exited 0, and produced no errors:
+`git status --short --untracked-files=all`, `git branch --show-current`,
+`uv --version`, `uv check --help >/dev/null`,
+`uv run --locked --no-sync --offline python --version`, and the five-file shasum
+command listed below. Observed authorized branch, same nine uncommitted paths,
+uv 0.13.13, available uv check, Python 3.14.7, and matching frozen-file hashes.
+The locked offline tools were available; no environment provisioning required.
+
+| Exact command | Exit(s) | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py -k 'r2_cumulative_write_budget_reproduction or r2_keylog_environment_never_creates_file or r2_reset_body_reproduction'` | 1 | Pre-fix: 3 failed, 151 deselected in 0.25s (expected reproductions) |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` | 0, 0 | Post-fix: 195 passed in 0.36s; final with two more provenance/view cases: 197 passed in 0.33s |
+| `uv run --locked --no-sync --offline ruff format src/model_benchmarks/transport.py tests/test_transport.py` | 0 | 1 reformatted, 1 unchanged |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 38 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | 0 | Success: no issues found in 23 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental-command warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1212 passed in 4.43s, 0 failed/skipped |
+| `shasum uv.lock` | 0 | d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5 (unchanged) |
+| `grep -n dependencies pyproject.toml` | 0 | 10:dependencies = [] |
+| `git status --short --untracked-files=all` | 0 | Same nine pre-existing paths; R2 edits restricted to four authorized files |
+| `git diff --check` | 0 | No output; clean |
+| `ls -A results` | 0 | No output; empty, untouched |
+| `shasum src/model_benchmarks/adapter.py src/model_benchmarks/simulation.py tests/test_adapter.py tests/test_exchange.py tests/test_simulation.py` | 0 | Matches preflight byte-for-byte hashes below |
+
+Frozen-file SHA-1 before and after:
+
+```text
+be0c34649cb8b5b555ceda9d815ad2057a6db6d3  src/model_benchmarks/adapter.py
+962953cd49c6364a40b7d1b42d74857b01cc5526  src/model_benchmarks/simulation.py
+251e06f620de94429848be54d562624873c49ab5  tests/test_adapter.py
+e96bcb0e3d2429f3b64ca3cb40bd0ffa35feabbe  tests/test_exchange.py
+1ab187797323ea14c2889960d5e0db54070151b8  tests/test_simulation.py
+```
+
+No required check failed or remained unrun; the only failing test invocation
+was the deliberate pre-fix reproduction. Source inspection via read/grep/glob
+was also performed; only the root AGENTS.md exists under the repository.
+Only this ledger's results text changed after the gate. Ordinary verification
+caches and isolated pytest temporary files were generated; no repository results.
+
+### Remaining risks and M2b-2c deferral
+
+- Simulated verification does **not** establish real HTTPS safety. Explicitly
+  defer **real-socket aggregate write deadline and reset behaviour**, alongside
+  real trust/SNI/hostname/TLS checks, fd ownership, partial writes, framing/EOF,
+  stalls/slow-drip, cross-thread shutdown/close and timer races on the target OS.
+  The monotonic deadline remains a target, not a guaranteed hard return bound.
+- No real DNS/socket/TLS handshake/HTTP/loopback, credentials, installations,
+  downloads, certificate generation, openssl, candidate execution, dependency/
+  configuration edits, commit/push/merge, branch switch or M2b-2c work occurred.
+  Local standard trust loading and synthetic key-log tmp_path tests were the
+  authorized local file access, not real networking.
+- No new failure category/finding or frozen-file modification. Sequential writes
+  still cannot observe an early response while sending; no duplex support added.
+- No unresolved R2 implementation blocker. Independent acceptance belongs to
+  orchestrator; runtime model remains unverified.
+
+### MB-M2B-002B-R2 correction 1 — final-send provenance
+
+- Status: **COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c)**.
+  Accepted by orchestrator; prior implementation status was READY FOR
+  VERIFICATION without an implementation-agent acceptance decision.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Orchestrator found that the post-send budget check ran even after all bytes
+  were accepted. It incorrectly left a completed transmission UNCERTAIN and
+  discarded an available response solely because the final send returned after
+  the write budget. The prior R2 write description and test expectation on this
+  point are superseded by this correction; prior gate evidence remains historical.
+- Independently reproduced before source changes: replaced the incorrect
+  `test_r2_final_write_over_budget_never_sent` with two parameterized cases in
+  `test_r2_late_final_write_preserves_sent_and_response`. Both failed because
+  completed transmission was reported UNCERTAIN: final return at 61 s (write
+  budget 60 s) and 601 s (overall deadline 600 s).
+- Minimal correction: run the post-call budget check **only if bytes remain**.
+  On full acceptance, finish the write phase, set SENT and mark REQUEST_SENT.
+  Continue to response handling when the overall deadline allows; the existing
+  overall/watchdog logic still yields DEADLINE_EXCEEDED with SENT/UNKNOWN after
+  a completed transmission that passes that deadline. An intermediate overrun
+  still yields INACTIVITY_TIMEOUT/UNCERTAIN before another send.
+- Replaced expectation: a late final successful send is positive evidence that
+  every request byte was accepted; write-budget overrun must not erase that
+  evidence. The 61 s case now verifies normal status/body reading and completion;
+  the 601 s case verifies DEADLINE_EXCEEDED, SENT, UNKNOWN charge and no response
+  reads. Both assert REQUEST_SENT timing, two sends and per-call budgets.
+  `test_r2_cumulative_write_budget_reproduction` is **unchanged** and passes.
+- Scope: only `src/model_benchmarks/transport.py`, `tests/test_transport.py`,
+  `docs/architecture.md` and this ledger changed in this correction. R2-2/R2-3,
+  frozen files, prior uncommitted work and all other assertions are preserved.
+- Preflight commands were issued together, with combined exit 0 and no errors:
+  `git status --short --untracked-files=all`, `git branch --show-current`,
+  `uv --version`, `uv check --help >/dev/null`,
+  `uv run --locked --no-sync --offline python --version`, and the frozen-file
+  shasum command below. Confirmed the same nine paths, authorized branch
+  benchmark-harness-development, uv 0.13.13, Python 3.14.7 and matching hashes.
+
+All gate/supplementary commands below were run individually from the project
+root. No required check remains unrun. Counts: transport **198 passed**, full
+suite **1213 passed**, zero failures/skips in post-fix runs (net one added case).
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py -k late_final_write_preserves_sent_and_response` | 1 | Pre-fix: 2 failed, 196 deselected in 0.09s; both incorrectly UNCERTAIN |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport.py` | 0 | 198 passed in 0.15s |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 38 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | 0 | Success: no issues found in 23 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental-command warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1213 passed in 4.41s |
+| `shasum uv.lock` | 0 | d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5; unchanged |
+| `git status --short --untracked-files=all` | 0 | Same nine pre-existing uncommitted paths |
+| `git diff --check` | 0 | No output; clean |
+| `ls -A results` | 0 | No output; empty, untouched |
+| `shasum src/model_benchmarks/adapter.py src/model_benchmarks/simulation.py tests/test_adapter.py tests/test_exchange.py tests/test_simulation.py` | 0 | All five match preflight and the full hashes in the R2 record above |
+
+Only ledger evidence text changed after this gate. Ordinary verification caches
+were generated. No real networking, credentials, installs/downloads, certificate
+generation/openssl, dependency/configuration edits, Git commit/push/merge, branch
+switch, delegation or M2b-2c work occurred. Simulated verification still does not
+establish real HTTPS safety. Recommended next action: orchestrator independent
+verification of correction 1. M2b-2c and later remain **PENDING**.
+
+### MB-M2B-002B-R2 — orchestrator acceptance after correction 1
+
+Accepted by orchestrator after MB-M2B-002B-R2 and its correction 1 (final send accepting all bytes is SENT, never UNCERTAIN).
+
+The orchestrator reviewed the actual write loop, TLS context factory and body-interruption mapping, together with their regression tests. Before correction, all three findings were reproduced (3 failing tests).
+
+The orchestrator independently reran the gate:
+- ruff format: 38 files, exit 0;
+- ruff check: exit 0;
+- mypy: 23 files, exit 0;
+- uv check (ty 1.4.0): exit 0;
+- pytest: 1213 passed, 0 failed or skipped.
+
+Confirmed separately:
+- uv.lock d2ffc7ee… unchanged;
+- dependencies = [];
+- results/ empty;
+- git diff --check clean;
+- the hashes of adapter.py, simulation.py, test_adapter.py, test_exchange.py and test_simulation.py are unchanged during R2;
+- non-authorized tracked files match 224b32c.
+
+A separate tester was NOT REQUIRED (simulation only; tester at the M2b-2c/M2d boundary). This is NOT real-network or TLS safety evidence. Awaiting user checkpoint commit.
+
+The acceptance evidence above is supplied by orchestrator, not a new source
+review or verification gate performed for this ledger-only update. It supersedes
+the awaiting-review recommendations while preserving all historical evidence,
+including the superseded first acceptance and its 1166-test results.
+
+#### Accepted non-blocking note (g)
+
+Notes (a)–(f) remain recorded above.
+
+- (g) `_standard_context` uses an `assert` for keylog_filename is None, which is stripped under `python -O`. The connect-time guard independently refuses key-logging contexts, so there is no exposure; an explicit check would be optional hardening.
+
+#### Next action
+
+User checkpoint commit, then authorization of M2b-2c. M2b-2c and later stay
+**PENDING**. This acceptance update changes only `docs/development-progress.md`;
+the functional gate is intentionally not rerun for this ledger-only edit.

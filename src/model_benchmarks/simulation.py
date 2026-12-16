@@ -406,8 +406,6 @@ class ScriptedTransport:
         started_at = self._wall()
         mono_end = self._monotonic()
         finished_at = self._wall()
-        if finished_at < started_at:
-            raise RecordError("wall clock moved backwards", "wall_clock")
         if outcome.total_elapsed_ns is not None:
             elapsed_ns = outcome.total_elapsed_ns
         elif outcome.phase_offsets_ns:
@@ -587,8 +585,6 @@ class SimulatedAdapter:
         started_at = self._wall()
         mono_end = self._monotonic()
         finished_at = self._wall()
-        if finished_at < started_at:
-            raise RecordError("wall clock moved backwards", "wall_clock")
         elapsed_ns = (
             max(0, mono_end - mono_start)
             if outcome.simulated_elapsed_ns is None

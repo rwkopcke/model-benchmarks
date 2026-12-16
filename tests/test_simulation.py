@@ -174,6 +174,32 @@ def test_deterministic_clocks_and_ids() -> None:
         SequentialIds("bad prefix!")
 
 
+def test_observed_backward_wall_clocks_preserved() -> None:
+    walls = iter((AT, AT - timedelta(days=1)))
+    transport = ScriptedTransport(
+        [
+            ScriptStep(
+                expect=ExpectedRequest(
+                    method="POST", host="example.test", port=443, path="/v1/test"
+                ),
+                outcome=ScriptedOutcome(status=200, body=b"ok", total_elapsed_ns=7),
+            )
+        ],
+        wall_clock=lambda: next(walls),
+    )
+    result = transport.send(make_request(), authorization=None)
+    assert result.timing.started_at == AT
+    assert result.timing.finished_at == AT - timedelta(days=1)
+    assert result.timing.elapsed_ns == 7
+    walls = iter((AT, AT - timedelta(days=1)))
+    adapter = SimulatedAdapter("simulated", [outcome()], wall_clock=lambda: next(walls))
+    adapted = adapter.invoke(request())
+    loaded = load_exchange(adapted.exchange_record)
+    assert loaded.timing.finished_at == adapted.finished_at == AT - timedelta(days=1)
+    assert loaded.timing.started_at == AT
+    assert loaded.timing.elapsed_ns == 5
+
+
 def test_scripted_transport_success_and_safe_log() -> None:
     body = b"payload"
     step = ScriptStep(

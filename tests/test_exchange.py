@@ -185,6 +185,26 @@ def test_canonical_serialization_and_strict_loading() -> None:
     assert EXCHANGE_SCHEMA == "model_benchmarks.exchange/1"
 
 
+@pytest.mark.parametrize("days", [-1, 1])
+def test_t4_exchange_preserves_wall_observations(days: int) -> None:
+    observed = replace(timing(), finished_at=AT + timedelta(days=days))
+    record = make_record(timing=observed)
+    loaded = load_exchange(dump_exchange(record))
+    assert loaded.timing == observed
+    assert loaded.timing.elapsed_ns == 1000
+    result = AdapterResult.from_exchange(
+        dump_exchange(record),
+        elapsed=Measurement(
+            unit=Unit.NANOSECONDS,
+            status=MeasurementStatus.MEASURED,
+            value=1000,
+            source="monotonic",
+        ),
+    )
+    assert result.started_at == AT
+    assert result.finished_at == AT + timedelta(days=days)
+
+
 def test_noncanonical_encoding_rejected() -> None:
     data = dump_exchange(make_record())
     with pytest.raises(RecordError):
@@ -771,15 +791,17 @@ def test_timing_and_simulated_finding_required() -> None:
         findings=(ExchangeFinding.SIMULATED_TIMING,),
     )
     assert record.timing.source is TimingSource.SIMULATED
-    with pytest.raises(RecordError):
-        make_record(
-            timing=TransportTiming(
-                source=TimingSource.MEASURED,
-                started_at=AT,
-                finished_at=AT - timedelta(seconds=1),
-                elapsed_ns=0,
-            )
+    # T4 supersedes the former rejection: preserve actual UTC observations.
+    backwards = make_record(
+        timing=TransportTiming(
+            source=TimingSource.MEASURED,
+            started_at=AT,
+            finished_at=AT - timedelta(seconds=1),
+            elapsed_ns=0,
         )
+    )
+    assert backwards.timing.finished_at == AT - timedelta(seconds=1)
+    assert backwards.timing.elapsed_ns == 0
 
 
 def test_request_and_response_headers_validated() -> None:
