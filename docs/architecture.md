@@ -841,6 +841,10 @@ represent an *observed* status alongside UNCERTAIN; any future duplex/early-read
 support needs a separately authorized interface decision, not relabeling SENT.
 External/live API behavior and provider processing remain outside M2b-2c too.
 
+This is the historical 2b deferred list. The **M2b-2c-3 real-loopback
+verification results** below establish the exercised subset on this Mac and
+explicitly identify the remaining unestablished cases; no hard deadline follows.
+
 **MB-M2B-002B-R2 corrections:** prior simulated acceptance was reopened for
 cumulative write-budget enforcement, SSLKEYLOGFILE side effects and body-reset
 classification. Deterministic partial-write/reset doubles and local-only TLS
@@ -1084,6 +1088,93 @@ retained C aliases, subprocess/native operations and outside-fixture networking
 remain outside its protection. The server runs in-process. A synthetic certificate
 for a real hostname must **never** be trusted outside these injected tests.
 M2b-2c-3 remains PENDING; no live API, real credential or candidate execution.
+
+The preceding pending/deferred descriptions record the state at 2c-2. See the
+following 2c-3 results for subsequent real-socket evidence, not live-service
+acceptance or an expansion of the loopback permit rules.
+
+### M2b-2c-3 real-loopback verification results
+
+MB-M2B-002C-003 — **READY FOR VERIFICATION**, not orchestrator acceptance.
+`tests/test_transport_loopback.py` adds 50 cases (including focused addition 1)
+against the unchanged production
+transport through `_for_testing(_Dependencies(...))`. The resolver supplies just
+127.0.0.1 and the registered synthetic server port. The real production `_socket`
+factory, real verified TLS sockets, monotonic clock, worker threads and timers
+operate throughout. Write tests only lower real kernel send/receive buffers;
+observers wrap real SSL send/shutdown and real Timer scheduling without replacing
+their implementation, except addition 1 deliberately records but suppresses
+shutdown to exercise the ineffective-shutdown fallback; close and reads stay real.
+No credentials other than a synthetic test token are used.
+The only infrastructure extensions capture SNI/local address/negotiated TLS and
+permit configuring the synthetic server's context. Conftest and its permit rules
+are unchanged. DNS remains blocked, even for numeric names.
+
+The following elapsed values are observations from the diagnostic matrix run
+(`49 passed in 10.82s`), plus the separately identified addition-1 diagnostic
+(`1 passed in 4.23s`), not timing guarantees. Rows 4, 5, 6 and 9 incorporate
+correction-2's focused run (`12 passed in 10.28s`). Normal fast cases took
+0.001–0.007 s; counts denote decoded payload delivered to the transport, not TLS
+read-ahead or kernel traffic. All failures assert incomplete bodies.
+
+| Required item | Test(s), prefixed `test_` | Observed behavior |
+| --- | --- | --- |
+| 1. Certificates/hostname | `certificates_sni_and_numeric_resolution` (4 leaves) | Good succeeds/SENT; wrong-host, untrusted issuer and expired leaves return TLS_FAILURE/NOT_SENT (0.001–0.002 s), no captured request and zero body bytes. Each server observes SNI openrouter.ai, including failing handshakes. |
+| 2. SNI/minimum TLS | Above; `sub_tls12_server` | Good connection negotiates TLS 1.2 or 1.3; the TLS-1.1-only server is configurable with security level 0 but its real handshake fails with OpenSSL UNSUPPORTED_PROTOCOL. Unchanged TLS-1.2-minimum client returns TLS_FAILURE/NOT_SENT in 0.002 s; no request bytes. This is an observed protocol refusal, not a configuration refusal. |
+| 3. No second DNS | `exchange` assertions in every case; good-leaf case | Exactly one synthetic resolver call with fixed production host/port; exactly one real socket; server's accepted local address is 127.0.0.1 and its registered port. No DNS or other guard rejection is recorded. Real DNS is deliberately never invoked. |
+| 4. Framing | `http_framing` | Exact Content-Length, complete chunked and clean close_notify/read-to-close succeed with exact body `{}` and count 2. Short declared body is INCOMPLETE_BODY, retaining exactly `{}`/2; invalid chunk size is PROTOCOL_ERROR, empty body/count 0; gzip is UNSUPPORTED_ENCODING, empty body/count 0. Every case explicitly asserts body bytes, decoded received_len and completeness, not only category. All SENT, 0.002–0.006 s. |
+| 4. Body limits | `body_caps` (12 cases) | 4 MiB success/64 KiB error payloads accepted for length/chunked/close framing. Cap+1 is RESPONSE_TOO_LARGE: declared length rejected with zero body bytes while server withholds payload; chunked/close detect and count exactly cap+1, retain cap. Exact retained payload bytes are asserted, not just length. SENT, 0.001–0.007 s. |
+| 4. Header limits | `header_line_wire_boundary`, `header_count` | 65,536 actual wire bytes accepted, 65,537 rejected with PROTOCOL_ERROR; convention includes name, colon, value and CRLF. 99 fields plus terminating blank line accepted, 100 fields rejected; Content-Type included in field count. SENT, 0.002 s. |
+| 4. Redirect/encoding | `redirect_not_followed_or_retained`; encoding case above | 302 is returned as a complete transport response, not followed; Location omitted; one socket/request only. Unsupported encoding returns UNSUPPORTED_ENCODING. SENT, 0.001–0.002 s. Provider redirect classification remains M2c. |
+| 5. Aggregate write budget | `aggregate_write_deadline` | Correction 2 replaces the nondiscriminating fast-progress setup: a thin real SSL-send wrapper delays each of the first two sends by 0.3 s; server never reads and real buffers are 4 KiB. Successful 65,536-byte progress events occur at 0.305347 and 0.610813 s from write start. Intercepted real settimeout values consumed by successive sends: 0.999994583, 0.694631667, 0.389143833 s. Third send blocks; INACTIVITY_TIMEOUT/UNCERTAIN, UNKNOWN charge, write elapsed 1.002 s (whole exchange 1.007 s). Assertions require at least two spread-out progress events, decreasing budgets by at least 0.5 s, and 0.8–1.5 s write elapsed. An in-memory per-write-reset mutant takes 1.612532 s and fails the elapsed assertion, establishing discrimination. |
+| 6. Stalls | `stalls` (handshake/status/headers/body) | No handshake: DEADLINE_EXCEEDED/NOT_SENT at 2.002 s. Partial status, partial headers and partial body stall: INACTIVITY_TIMEOUT/SENT at 1.006–1.007 s. Exact retained body is `x`/count 1 for body stall; all other cases empty/count 0; all explicitly assert incomplete. Server waits are stop-controlled and bounded. |
+| 7. Slow drip | `slow_drip_deadline_and_watchdog` (headers/body) | One TLS byte per 0.15 s, below inactivity=1 s; deadline=2 s wins. Both DEADLINE_EXCEEDED/SENT. Unterminated header readline ends at 2.006 s after watchdog's real shutdown callback. Body ends at 2.002 s with 12 bytes; remaining-capped socket timeout wins before watchdog fires in this run. Test records either body race outcome rather than presuming it. |
+| 8. Abrupt termination | `abrupt_termination` (8 cases) | Raw TLS shutdown without close_notify and linger-zero TCP reset, each during length/chunked/close bodies: INCOMPLETE_BODY/SENT, body_complete false, actual count/body exactly 3/abc. Before header completion: PROTOCOL_ERROR/SENT, count 0. Observed 0.057–0.061 s; bounded 50 ms post-write pause allows payload consumption, with counts asserted rather than assumed. |
+| 8. Write reset | `reset_during_write` | Server reads one application byte then linger-zero resets; small buffers prevent full 1 MiB write. PROTOCOL_ERROR/UNCERTAIN in 0.005 s, status unavailable, no fabricated SENT. |
+| 9. Watchdog/grace | Header slow-drip case above; `watchdog_force_close_after_ineffective_shutdown` (addition 1, strengthened in correction 2) | Normal real SHUT_RDWR unblocks readline. With shutdown deliberately ineffective, real watchdog callbacks fire at 2.005 s (shutdown) and 3.005 s (force-close), a 1.000 s grace interval. Watchdog invokes real close on the owned SSL socket, but its fd remains open while the buffered-file reference exists. Eight further data reads complete; server's bounded drip ends at 4.171 s and raw TLS EOF raises SSLEOFError at 4.172 s. Outcome DEADLINE_EXCEEDED/SENT, charge UNKNOWN. Assertions now require data after watchdog close and terminal SSLEOFError ordered after drip end and no later than return, rather than only printing the mechanism. Both Timers joined and resources restored. |
+| 10. Cleanup | `servers` fixture and `exchange` in every case | After success/failure, server listener/accepted/SSL/client wrappers closed, server joined, fd count and thread set restored using existing helpers, DNS worker count zero; no live watchdog Timers remain. Explicit timer joins also asserted in drip cases. Guard rejection list empty at cleanup. |
+| 11. Credential containment | `secret_exposure_containment` (4 cases) | Echo in unretained response header, body, two sendall/TLS records split at byte 13, or two HTTP chunks: SECRET_EXPOSURE/SENT, body and headers empty. True received_len is 0 for header detection, 32 for payload detection. Captured request contains Authorization exactly where expected and the token nowhere else. Outcome/failure repr/str, captured stdout/stderr and logs contain no token; send returns rather than propagating a network exception; server has no exceptions. |
+| 12. Send/charge provenance | `check`/`exchange` shared assertions across matrix | Connect/certificate/TLS pre-write failures: NOT_SENT and NOT_SENT charge. Write timeout/reset: UNCERTAIN and UNKNOWN charge. All post-write failures: SENT and UNKNOWN charge; successes SENT with no transport failure/charge assertion. No claim of actual provider billing. |
+| Closed registered port | `registered_closed_listener_connect_failure` | Only an already registered server port is used after listener close: CONNECT_FAILURE/NOT_SENT in 0.002 s, NOT_SENT charge, no request. |
+
+**Findings:** no production discrepancy reproduced, no xfail/skip introduced.
+Independent section-C verification did identify two blocking **test defects**:
+missing exact payload assertions and write progress too fast to discriminate
+aggregate versus reset-per-write budgets. Correction 2 fixes both. Scratch,
+in-memory payload/count mutants now fail exact assertions, and a reset-per-write
+mutant fails the elapsed bound; no production file is modified for mutation tests.
+The five consecutive matrix runs and two full-suite runs, exact gate results,
+counts and runtimes are recorded in the MB-M2B-002C-003 ledger entry. Addition 1
+then passes three 50-case file runs (14.98–15.01 s) and a 1490-test full gate.
+
+**Observed timing and remaining limits.** The original 49-case matrix took about
+11 seconds; with addition 1 the measured file runtime is 14.98–15.01 seconds,
+still below the 60-second added-suite target. Ordinary cases assert deadline +
+grace + 1 second slack;
+addition 1 explicitly asserts deadline(2) + grace(1) + slack(2) = 5 seconds.
+These are experimental bounds, not hard return guarantees. Every deliberate
+wait is bounded and every server joined. Real shutdown wakes blocked SSL readline
+on this platform. Addition 1, authorized as a controlled ineffective-shutdown
+experiment, establishes that the grace callback does invoke real close. It also
+establishes that this close **does not** end the buffered read: the retained file
+reference defers actual fd closure until finally closes the file, and continued
+drip prevents the one-second read inactivity timeout. The server ends its bounded
+27-byte drip at 4.184 s and closes without close_notify; observed SSLEOFError at
+4.185 s ends the call with deadline classification. No xfail is needed because
+the measured return is inside the explicit five-second bound. The former claim
+that the grace path could not be exercised is superseded by this evidence.
+
+Other unestablished cases: real OpenRouter/service behavior, provider JSON and
+escaped/decoded-secret handling (M2c), actual billing, IPv6 transport/fallback
+(this transport deliberately has no address fallback), blocking behavior of a
+real resolver, TCP SYN/connect stalls, OS scheduling extremes, ineffective
+shutdown failures outside this controlled suppression, other force-close races,
+and successful *short* SSL send returns (the
+real write test observes full chunks then a raising send, not a short return).
+Simulated tests remain the evidence for controlled short-write and late-callback
+branches. No real DNS, external network, candidate execution, global trust or
+production changes occur. The in-process network guard remains a tripwire, not
+an OS sandbox. The fixed synthetic certificate expiry remains 2049-12-31 UTC.
 
 ### Decimal accounting and token measurements
 

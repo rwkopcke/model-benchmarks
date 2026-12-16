@@ -94,10 +94,14 @@ class TLSServer:
         script: Callable[[TLSServer, ssl.SSLSocket], None] = Script(),
         before_handshake: Callable[[TLSServer, socket.socket], None] | None = None,
         allow_tls_error: bool = False,
+        configure_context: Callable[[ssl.SSLContext], None] | None = None,
     ) -> None:
         self.stop = threading.Event()
         self.done = threading.Event()
         self.requests: list[bytes] = []
+        self.server_names: list[str | None] = []
+        self.local_addresses: list[tuple[str, int]] = []
+        self.tls_versions: list[str | None] = []
         self.errors: list[Exception] = []
         self.connections: list[socket.socket] = []
         self.allow_tls_error = allow_tls_error
@@ -106,6 +110,11 @@ class TLSServer:
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.minimum_version = ssl.TLSVersion.TLSv1_2
         self.context.load_cert_chain(TLS / f"{leaf}.cert.pem", TLS / f"{leaf}.key.pem")
+        self.context.sni_callback = lambda stream, name, context: (
+            self.server_names.append(name)
+        )
+        if configure_context is not None:
+            configure_context(self.context)
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             self.listener.bind(("127.0.0.1", 0))
@@ -158,6 +167,7 @@ class TLSServer:
             else:
                 return
             self.connections.append(raw)
+            self.local_addresses.append(raw.getsockname())
             raw.settimeout(2)
             if self.before_handshake is not None:
                 self.before_handshake(self, raw)
@@ -169,6 +179,7 @@ class TLSServer:
             self.connections.append(stream)
             stream.settimeout(2)
             stream.do_handshake()
+            self.tls_versions.append(stream.version())
             self.script(self, stream)
         except Exception as error:
             if not (self.stop.is_set() and isinstance(error, OSError)):

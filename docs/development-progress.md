@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3); M2b-2c-3, M2c and later PENDING; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix; M2c and later PENDING; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1280,7 +1280,8 @@ or live validation is authorized here.
 | M2b-2b (`MB-M2B-002B`) | senior-coder | COMPLETE (simulated verification; real HTTPS safety verification pending M2b-2c) | Accepted by orchestrator after R2/correction 1 and external acceptance; user checkpoint 3d7789b, 1213-test baseline. Superseded C1/C2 acceptance (1166 tests) preserved below. |
 | M2b-2c-1 (`MB-M2B-002C-001`) | senior-coder | COMPLETE (in-process test guard; not an OS sandbox; no real-network evidence) | Accepted by orchestrator including C1/C2 after external findings were reproduced and corrected; 96 guard tests, full gate 1309 passed; orchestrator local checkpoint next. |
 | M2b-2c-2 | senior-coder | COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3) | Accepted by orchestrator under MB-M2-AUTONOMOUS-001; independent tester verification deferred to the combined boundary after M2b-2c-3. |
-| M2b-2c-3 | senior-coder | PENDING | Later real-loopback HTTPS verification of deferred 2b items; scope to be authorized. |
+| M2b-2c-3 (`MB-M2B-002C-003`) | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Accepted by orchestrator after tester section-C PASS and non-blocking float-equality correction; historical findings and corrections preserved below. |
+| M2b-2c | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Combined milestone accepted by orchestrator; force-close buffered-read limitation accepted under N14 and recommended for external boundary review. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
 | M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
@@ -3438,3 +3439,372 @@ earlier milestone records are preserved. This ledger-only update runs only
 ### Next action
 
 M2b-2c-3.
+
+## Task record: MB-M2B-002C-003 — real-loopback transport matrix
+
+- Status: **COMPLETE (real-loopback transport verification; not real-service evidence)** — accepted by orchestrator after tester section-C PASS, subject to the non-blocking float-equality correction recorded below. Original implementation submission was READY FOR VERIFICATION; historical evidence is preserved.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`;
+  override none; runtime model not verified. No delegation.
+- Authorization: bounded assignment under MB-M2-AUTONOMOUS-001. No src changes,
+  no permit widening, no external networking/DNS or real credentials.
+- Starting state reverified: branch `benchmark-harness-development`, HEAD
+  `a7eb3a5` (M2b-2c-2 checkpoint), clean tree, uv 0.13.13, Python 3.14.7,
+  unchanged lock SHA-1 `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`, empty results.
+  Baseline `uv run --locked --no-sync --offline pytest -q`: exit 0,
+  **1440 passed in 4.98 s**. No starting discrepancy.
+- Files: new `tests/test_transport_loopback.py`; `tests/loopback.py` (synthetic
+  server context configuration and SNI/local-address/TLS-version observations
+  only); `docs/architecture.md`; this ledger. Conftest unchanged.
+- Tests: **49** real-loopback cases cover certificate/hostname/SNI/minimum-TLS,
+  one numeric resolution/connection, framing and exact limits, write/read/TLS
+  stalls, drips, abrupt TLS EOF/TCP reset, send/charge provenance, containment
+  and per-case resource cleanup. Shared fixture closes/joins all servers and
+  checks fd/thread restoration, DNS worker zero and no guard rejections.
+- Matrix, exact scenario-to-test mapping, observed categories/states/timings
+  and remaining limitations: architecture subsection
+  **M2b-2c-3 real-loopback verification results**.
+
+### Verification commands and actual results
+
+Commands run from repository root; no dependency sync/install/download. Table
+times for pytest are its reported test runtime; other final checks use
+`/usr/bin/time -p` elapsed seconds. The two full-suite commands were also timed:
+wall 15.93 s and 15.80 s respectively. Each gate command was invoked individually.
+
+| Command | Exit | Result | Runtime (s) |
+| --- | ---: | --- | ---: |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 44 files formatted | 0.03 |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed | 0.03 |
+| `uv run --locked --no-sync --offline mypy` | 0 | 28 source files, no issues | 0.15 |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental warning only | 0.07 |
+| `uv run --locked --no-sync --offline pytest -q` (full 1) | 0 | 1489 passed | 15.78 |
+| `uv run --locked --no-sync --offline pytest -q` (full 2) | 0 | 1489 passed | 15.65 |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py` (consecutive 1) | 0 | 49 passed | 10.81 |
+| Same exact matrix command (consecutive 2) | 0 | 49 passed | 10.81 |
+| Same exact matrix command (consecutive 3) | 0 | 49 passed | 10.81 |
+| Same exact matrix command (consecutive 4) | 0 | 49 passed | 10.81 |
+| Same exact matrix command (consecutive 5) | 0 | 49 passed | 10.80 |
+| `shasum uv.lock` | 0 | d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5 | 0.01 |
+| `git status --short --untracked-files=all` | 0 | Only the four authorized files listed above | 0.01 |
+| `git diff --check` | 0 | No whitespace errors | 0.01 |
+| `ls -A results` | 0 | Empty | 0.00 |
+| `git diff --exit-code -- src pyproject.toml uv.lock` | 0 | No changes | 0.01 |
+
+The five artifact/status commands were repeated after adding this record with
+the same exits/runtimes and the final four-file status above.
+
+No xfail, skips, failed tests or intermittent failures in any matrix/full-suite
+run. Matrix runtime 10.80–10.85 s including exploratory runs is below 60 s;
+final suite increase versus baseline is approximately 11 s.
+
+Additional implementation checks (not hidden/retried failures):
+
+- Initial state commands: `git status --short --untracked-files=all`,
+  `git branch --show-current`, `git rev-parse --short HEAD`, `shasum uv.lock`,
+  `ls -A results`, `uv --version`,
+  `uv run --locked --no-sync --offline python --version`,
+  `uv check --help >/dev/null`: all exit 0; outputs as recorded above;
+  timings not separately measured.
+- `uv run --locked --no-sync --offline ruff format tests/test_transport_loopback.py tests/loopback.py`:
+  exit 0 twice (first two files reformatted; second one reformatted/one unchanged);
+  runtime not measured.
+- `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py -s`:
+  exit 0, 49 passed in 10.85 s initially; after additional real-send/cleanup
+  observations, exit 0, 49 passed in **10.82 s**. No test failures.
+- Intermediate `uv run --locked --no-sync --offline ruff check .`: exit 1,
+  one import-order error; `uv run --locked --no-sync --offline mypy`: exit 1,
+  two test annotation errors (Any return and fixed-size tuple inference).
+  Corrected only in the new test file, then final independent checks above pass.
+  Runtime not measured. Intermediate
+  `uv check --locked --no-sync --offline --ty-version 1.4.0`: exit 0,
+  runtime not measured. These test-authoring diagnostics are not transport defects.
+- `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py::test_aggregate_write_deadline -s`:
+  exit 0, 1 passed in 1.04 s; two real full-chunk sends/131072 accepted bytes
+  precede the blocked send's one-second aggregate timeout.
+
+### Material observations, findings and limits
+
+- No production defect or architectural mismatch reproduced; no strict-xfail
+  reproducer necessary. Production transport remains unchanged.
+- Synthetic TLS-1.1-only context configures successfully (server security level
+  lowered solely in test), but real handshake refuses UNSUPPORTED_PROTOCOL;
+  client TLS_FAILURE/NOT_SENT. All certificate negatives fail before request.
+- Write-stall observation: INACTIVITY_TIMEOUT/UNCERTAIN at 1.003 s with decreasing
+  real socket budgets. Write reset: PROTOCOL_ERROR/UNCERTAIN at 0.005 s.
+  Pre-write failures have NOT_SENT charge; all post/partial-write failures UNKNOWN.
+- Slow header drip: real watchdog shutdown fires on live SSL fd, wakes blocked
+  unterminated readline; DEADLINE_EXCEEDED/SENT at 2.006 s. Slow body drip:
+  remaining-capped socket timeout ends first at 2.002 s in diagnostic run, no
+  watchdog callback; test records rather than assumes which body mechanism wins.
+- Grace fallback is **unestablished**, not claimed passing: real shutdown always
+  suffices in these cases, so force-close never naturally fires. Tests cancel/join
+  it and observe no live Timer. No artificial suppression of shutdown or extended
+  socket budgets is used to manufacture evidence. A hard deadline+grace return
+  bound is explicitly not claimed; observed drip bounds <4 s use 1 s slack.
+- Still unestablished: real service/provider processing/billing; real resolver
+  blocking (DNS is blocked by design); IPv6 transport/fallback (no fallback in
+  production); TCP SYN stalls; short successful SSL-send returns; ineffective
+  shutdown/force-close with file references; extreme scheduling/race behavior.
+  In-process guard is not a sandbox. Synthetic fixtures expire 2049-12-31 UTC.
+- No candidate execution, real credentials, external calls, installs/downloads,
+  certificate regeneration, dependency/tool/version/configuration changes,
+  src edits, branch changes, commits or pushes. Existing caches may be refreshed.
+
+Next action: independent tester verification of the combined 2c boundary,
+orchestrator assessment of the explicitly unestablished grace fallback and other
+limits, and orchestrator acceptance/checkpoint if adequate. No COMPLETE status
+or acceptance is authorized by this implementation record.
+
+### MB-M2B-002C-003 — focused addition 1: ineffective shutdown/grace close
+
+- Status: **READY FOR VERIFICATION**. Agent senior-coder, configured model
+  `openai-direct/gpt-6.1-sol`, override none, runtime model not verified.
+- Bounded follow-up authorization: add a real-loopback test in
+  `tests/test_transport_loopback.py` only, plus architecture/ledger updates.
+  Existing changes preserved. No further helper/conftest/production changes.
+  Branch/HEAD rechecked: `benchmark-harness-development` / `a7eb3a5`;
+  initial follow-up status contained exactly the four previously authorized files.
+- Added `test_watchdog_force_close_after_ineffective_shutdown`. Real TLS header
+  readline receives one byte every 0.15 s; deadline 2 s, grace 1 s. Shutdown is
+  deliberately recorded but suppressed as authorized. Close, recv_into, socket
+  timeout, monotonic time and Timer implementations remain real; wrappers record
+  their ordering/results without suppressing close or changing socket budgets.
+- Assertions: shutdown and force-close callbacks both fire, separated by the
+  one-second grace (50 ms scheduling slack); the force-close Timer invokes real
+  close on the owned SSL socket; outcome DEADLINE_EXCEEDED/SENT with UNKNOWN
+  charge; return < deadline(2) + grace(1) + explicit slack(2) = 5 seconds. Both
+  Timers joined; existing per-case fd/thread/server/DNS-worker cleanup applies.
+- **Observed mechanism:** diagnostic callbacks at 2.005 s and 3.005 s. Real
+  watchdog close returns while fd 6 remains open with the buffered-file reference.
+  Eight further data reads succeed. The bounded 27-byte server drip ends at
+  4.184 s and raw TLS close raises SSLEOFError at 4.185 s; call returns at 4.185 s.
+  Thus **force-close was invoked but did not unblock readline**; server EOF, not
+  close or a socket timeout, ended the read. Finally releases the file reference
+  and fd. This is observed fallback behavior, not a hard return guarantee.
+- This supersedes the original record's claim that the grace path could not be
+  exercised. It does not claim naturally occurring shutdown failure: this was
+  controlled, expressly authorized suppression. No xfail/FINDING is needed under
+  the assigned >5-second criterion; all observed calls return within its bound.
+  No intermittent failure or production correction. Other prior limits remain.
+
+All commands below exited 0, run from root. Wall times use `/usr/bin/time -p`;
+pytest-reported runtimes are shown separately. Each gate command ran individually.
+
+| Command | Result | Pytest runtime (s) | Wall time (s) |
+| --- | --- | ---: | ---: |
+| `uv run --locked --no-sync --offline ruff format --check .` | 44 files already formatted | — | 0.02 |
+| `uv run --locked --no-sync --offline ruff check .` | All checks passed | — | 0.03 |
+| `uv run --locked --no-sync --offline mypy` | 28 source files, no issues | — | 0.13 |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | All checks passed, experimental warning only | — | 0.07 |
+| `uv run --locked --no-sync --offline pytest -q` | 1490 passed | 19.95 | 20.10 |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py` (1) | 50 passed | 15.01 | 15.14 |
+| Same exact file command (2) | 50 passed | 14.98 | 15.11 |
+| Same exact file command (3) | 50 passed | 14.99 | 15.12 |
+
+Additional follow-up commands:
+
+- Initial `git status --short --untracked-files=all`,
+  `git branch --show-current`, `git rev-parse --short HEAD`: exit 0, expected
+  state above, runtime not separately measured.
+- `uv run --locked --no-sync --offline ruff format tests/test_transport_loopback.py`:
+  exit 0, one file unchanged, wall 0.03 s.
+- `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py::test_watchdog_force_close_after_ineffective_shutdown -s`:
+  initial exit 0, 1 passed in 4.23 s (elapsed call 4.181 s; wall not separately
+  measured); diagnostic-label version exit 0, 1 passed in 4.23 s (elapsed call
+  4.185 s; wall 4.37 s). Both demonstrate continued reads after watchdog close.
+
+Final checks, each exit 0 and wall 0.01 s:
+
+- `git diff --exit-code -- src pyproject.toml uv.lock`: no changes.
+- `git status --short --untracked-files=all`: only architecture, ledger,
+  loopback helper (unchanged from initial assignment) and new loopback test file.
+- `git diff --check`: no whitespace errors.
+
+No external calls, real
+DNS/credentials, candidate execution, installs/downloads, certificate regeneration,
+permit widening, dependency/config/src changes, commits or branch changes.
+Next action remains independent verification and orchestrator assessment/acceptance.
+
+### MB-M2B-002C-003 — focused correction 2: section-C test defects
+
+- Status: **READY FOR VERIFICATION**, not accepted or COMPLETE. Agent
+  senior-coder; configured model `openai-direct/gpt-6.1-sol`; override none;
+  runtime model not verified. No delegation.
+- Independent tester returned section-C FAIL: (1) framing/stall tests did not
+  assert exact retained payloads, so corrupt successful bodies and lost stalled
+  payloads/counts could pass; (2) write progress occurred almost immediately,
+  so the old one-second timing bound did not distinguish aggregate from
+  per-write-reset budgets. These are confirmed test-adequacy defects, not
+  reproduced production defects. Previous passing gates did not establish
+  discrimination against these mutations.
+- Authorized changes this correction: `tests/test_transport_loopback.py`,
+  `docs/architecture.md`, this ledger only. Existing helper changes preserved;
+  no further `tests/loopback.py` edits. Conftest/src/permit rules untouched.
+- Starting follow-up checks: branch `benchmark-harness-development`, HEAD
+  `a7eb3a5`; four expected working files; uv 0.13.13, Python 3.14.7, uv check
+  available. Initial commands (`git status --short --untracked-files=all`,
+  `git branch --show-current`, `git rev-parse --short HEAD`, `uv --version`,
+  `uv run --locked --no-sync --offline python --version`,
+  `uv check --help >/dev/null`) exited 0; runtimes not separately measured.
+
+**Changes and observations**
+
+- All six `test_http_framing` parameters now specify/assert exact body bytes,
+  decoded received_len and body_complete: successful length/chunked/clean-close
+  `{}`/2/true; incomplete length `{}`/2/false; malformed chunk size and unsupported
+  encoding empty/0/false. Raw malformed chunk-size bytes are framing, not decoded
+  payload. Body-cap cases now compare exact retained `x` bytes, not merely length.
+- All four stall cases explicitly assert body/count/incomplete: body stall
+  `x`/1/false, status/header/handshake stalls empty/0/false.
+- Aggregate-write wrapper delays the first two **real SSL sends** by 0.3 s each;
+  real non-reading server and 4 KiB buffers remain. Intercepted settimeout calls
+  delegate unchanged and their values are checked against each real send's
+  gettimeout. At least two successful progress events must occur before 1 s,
+  spread by at least 0.25 s; write elapsed must be 0.8–1.5 s; successive budgets
+  decrease, by at least 0.5 s total. Category/state/charge remain
+  INACTIVITY_TIMEOUT/UNCERTAIN/UNKNOWN.
+- Focused diagnostic: progress at **0.305347250 s** and **0.610813291 s**, each
+  accepting 65536 bytes; real settimeout values consumed by sends
+  **0.999994583, 0.694631667, 0.389143833 s**. Third send times out; write elapsed
+  **1.002 s**, exchange **1.007 s**. Progress spans a material part of the budget.
+- Optional force-close improvement implemented: assert data is read after real
+  watchdog close and terminal SSLEOFError occurs after server drip-end timestamp
+  and no later than return. Focused diagnostic: callbacks 2.005/3.005 s; eight
+  data reads after close; server drip ends 4.171 s; SSLEOFError/return at 4.172 s.
+  Thus EOF, not watchdog close, ends this deliberately ineffective-shutdown case.
+
+**Mutation evidence (scratch, in-memory only)**
+
+All diagnostic Python invocations use
+`uv run --locked --no-sync --offline python - <<'PY'` with trusted project-test
+instrumentation; no mutation file or source change is retained. Intentional
+mutant failures are evidence, not flaky failures of the unchanged transport.
+
+1. Pytest collection-hook plugin replaces the test module's `exchange` accessor
+   with a wrapper around the real exchange, using `dataclasses.replace` to change
+   success body to `b"XX"` or stalled body/count to `b""`/0. Selected nodes:
+   `test_http_framing[length]`, `test_stalls[body]`. Exit **1**, **2 failed in
+   1.06 s**, wall **1.19 s**. Exact failures:
+   `assert b'XX' == b'{}'` and `assert b'' == b'x'` at body assertions.
+2. Same collection-hook method changes only received_len to its real value +1,
+   selecting `test_http_framing[incomplete]` and `test_stalls[body]`. Exit **1**,
+   **2 failed in 1.06 s**, wall **1.19 s**: exact count assertions fail
+   `assert 3 == 2` and `assert 2 == 1`, retaining the real payload bytes.
+3. Per-write-reset mutant: obtain trusted `_Attempt.write` using
+   `inspect.getsource`/`textwrap.dedent`; assert exactly one occurrence of
+   `left = (write_end - self.deps.monotonic_ns()) / 1_000_000_000`; replace it
+   with `left = self.request.limits.write_timeout_s`, compile/exec only in an
+   in-memory namespace, and assign that function to the process-local class.
+   Run `pytest.main(['-q', '--tb=short',
+   'tests/test_transport_loopback.py::test_aggregate_write_deadline'])`.
+   Exit **1**, **1 failed in 1.65 s**, wall **1.79 s**: the elapsed assertion
+   rejects **1.612532208 s < 1.5 s**. Category remains INACTIVITY_TIMEOUT/UNCERTAIN,
+   so this specifically demonstrates cumulative-budget discrimination.
+4. An initial scratch attempt imported the test module before pytest's conftest
+   initialization: exit **1**, **2 failed, 2 teardown errors in 1.06 s**, wall
+   **1.21 s**. Intended body assertions failed, but the premature import also
+   left a different guard ContextVar with LookupError at teardown. Replaced the
+   scratch pre-import approach with the collection hook above; clean evidence
+   then has only the intended assertion failures. No repository fix/workaround
+   or guard change was made for this scratch-driver issue.
+
+**Verification**
+
+Every final gate command below ran individually from repository root and exited
+**0**. Wall times use `/usr/bin/time -p`; test times are pytest's report.
+
+| Command | Result | Test runtime (s) | Wall time (s) |
+| --- | --- | ---: | ---: |
+| `uv run --locked --no-sync --offline ruff format --check .` | 44 files formatted | — | 0.03 |
+| `uv run --locked --no-sync --offline ruff check .` | All checks passed | — | 0.03 |
+| `uv run --locked --no-sync --offline mypy` | 28 source files, no issues | — | 0.12 |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | All checks passed; experimental warning only | — | 0.07 |
+| `uv run --locked --no-sync --offline pytest -q` | 1490 passed | 19.82 | 19.97 |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py` (final 1) | 50 passed | 15.00 | 15.14 |
+| Same exact file command (final 2) | 50 passed | 15.00 | 15.14 |
+| Same exact file command (final 3) | 50 passed | 15.00 | 15.13 |
+| `git diff --exit-code -- src pyproject.toml uv.lock` | No changes | — | 0.01 |
+| `git status --short --untracked-files=all` | Only four previously authorized files | — | 0.01 |
+| `git diff --check` | Clean | — | 0.01 |
+
+Other correction-2 commands/results:
+
+- `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py::test_aggregate_write_deadline -s`:
+  exit 0, 1 passed in 1.05 s, wall not separately measured; first observation
+  progress 0.302452/0.607875 s, budgets 0.999997125/0.697491292/0.392102167 s,
+  write elapsed 1.002 s.
+- `uv run --locked --no-sync --offline ruff format tests/test_transport_loopback.py`:
+  exit 0, one file reformatted, wall 0.03 s.
+- `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py::test_http_framing tests/test_transport_loopback.py::test_stalls tests/test_transport_loopback.py::test_aggregate_write_deadline tests/test_transport_loopback.py::test_watchdog_force_close_after_ineffective_shutdown -s`:
+  exit 0, **12 passed in 10.28 s**, wall 10.43 s; diagnostic values above.
+- Before lint-only corrections, the file command was also run three consecutive
+  times: exits 0, **50 passed** each; test times **14.98/15.00/14.99 s**;
+  wall **15.12/15.13/15.13 s**. No intermittent failures.
+- Initial format check: exit 0, 44 files formatted, wall 0.03 s. Initial
+  `uv run --locked --no-sync --offline ruff check .`: exit 1, wall 0.03 s,
+  B905 missing explicit zip strict and E501 diagnostic line too long. Corrected
+  with equal-length adjacent slices/strict=True and a split diagnostic string;
+  full gate and three file repeats above run afterward. No production changes.
+- One architecture patch failed context verification and made no changes;
+  reapplied against the actual paragraph. No verification claim rests on it.
+
+No strict-xfail is needed: real production transport retains the aggregate budget
+and all unchanged-transport checks pass. No external network/real DNS, credentials,
+candidate execution, installs/downloads, certificate regeneration, src/conftest or
+permit changes, commits or branch changes. Previous limitations (including no
+hard return guarantee) remain. Next action: tester re-verification of section C
+and orchestrator assessment/acceptance; status remains READY FOR VERIFICATION.
+
+### Orchestrator acceptance — MB-M2B-002C-003 and M2b-2c
+
+Status: **COMPLETE (real-loopback transport verification; not real-service evidence)**,
+as authorized by the orchestrator. The prior READY FOR VERIFICATION entries above
+are historical submissions, not the current acceptance state.
+
+Tester (configured openai-direct/gpt-6.1-terra, runtime not verified):
+- initial verdict: A PASS, B PASS, C FAIL, with 2 blocking test-assertion defects;
+- after correction 2: C PASS, with independent payload and per-write-reset mutations failing as intended.
+
+Non-blocking float-equality note corrected at acceptance.
+
+The orchestrator reran the gate:
+- format: 44 files;
+- ruff: exit 0;
+- mypy: 28 files;
+- ty: exit 0;
+- pytest: 1490 passed.
+
+src/, pyproject.toml, uv.lock and conftest.py unchanged since 3d7789b/a7eb3a5.
+
+Documented limitation (accepted, consistent with N14 'target, not hard bound'): watchdog force-close does not unblock a read blocked through the buffered response file. In the test, the call ended by server EOF at about 4.2 s. Recommended for external review at the M2b-2c boundary.
+
+Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001.
+
+The tester and orchestrator evidence above was supplied by the orchestrator;
+it is not independent verification newly performed by this ledger editor.
+Acceptance follow-up agent: senior-coder, configured `openai-direct/gpt-6.1-sol`,
+runtime model not verified, no override. Test changes are limited to importing
+math and replacing the send-wrapper timeout equality with
+`math.isclose(..., rel_tol=0, abs_tol=1e-6)`; the existing cast supplies the static
+float type without changing the value. No other tests changed.
+
+Acceptance-fix verification by senior-coder (each command individually from
+repository root; all exit **0**):
+
+| Command | Actual result |
+| --- | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 44 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | All checks passed |
+| `uv run --locked --no-sync --offline mypy` | 28 source files, no issues |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | All checks passed; experimental warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 1490 passed in 19.98 s |
+| `uv run --locked --no-sync --offline pytest -q tests/test_transport_loopback.py` | 50 passed in 14.99 s |
+| `git diff --check` | Clean |
+
+Branch/HEAD remain `benchmark-harness-development` / `a7eb3a5`. Prior uncommitted
+changes preserved; no production/conftest changes, dependency/tool installations,
+external calls, candidate execution, branch changes or commits.
+
+### Next action
+
+M2c (OpenRouter adapter).
