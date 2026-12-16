@@ -8,8 +8,8 @@
 | M0b | COMPLETE | User-supplied verification evidence: installation and verification of pytest, Ruff, and mypy as development tools; verification of Python 3.14.7; and successful execution of the initial `model-benchmarks` CLI entry point. |
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
-| M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final Git checkpoint pending (user). |
-| M2 | IN PROGRESS | Approved design; M2b-0 READY FOR VERIFICATION. |
+| M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
+| M2 | IN PROGRESS | M2b-0 COMPLETE; M2b-1a READY FOR VERIFICATION, pending orchestrator review. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1237,9 +1237,8 @@ All five required commands ran from the project root and exited 0:
 
 ## Next action
 
-Orchestrator review of M2b-0 (MB-M2B-000); then M2b-1a awaits separate user
-authorization. No M2 implementation or live validation is authorized by this
-documentation task.
+Orchestrator review of M2b-1a (MB-M2B-001A). M2b-1b and later tasks remain
+PENDING; no further implementation or live validation is authorized here.
 
 ## M2 planning and decisions
 
@@ -1272,8 +1271,8 @@ documentation task.
 
 | Task | Agent | Status | Scope / dependency |
 | --- | --- | --- | --- |
-| M2b-0 (`MB-M2B-000`) | senior-coder | READY FOR VERIFICATION | Approved architecture/provider/ledger documentation; pending orchestrator review. |
-| M2b-1a | senior-coder | PENDING | Opt-in exact Decimal parser; accepted M2b-0 and user authorization required. |
+| M2b-0 (`MB-M2B-000`) | senior-coder | COMPLETE | accepted by orchestrator; user checkpoint 727a942. |
+| M2b-1a (`MB-M2B-001A`) | senior-coder | READY FOR VERIFICATION | Opt-in exact Decimal parser; pending orchestrator review. |
 | M2b-1b | junior-coder | PENDING | Common adapter, exchange records, simulation; depends on M2b-1a. |
 | M2b-2 | senior-coder | PENDING | Credentials, HTTPS, network guard/loopback tests; depends on M2b-1b and certificate/worker-bound decisions. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
@@ -1284,8 +1283,8 @@ documentation task.
 
 - Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
   Override: none. Runtime model: not verified.
-- Status: **READY FOR VERIFICATION — pending orchestrator review**. No M2
-  acceptance or COMPLETE status is authorized by this record.
+- Status: **COMPLETE** — accepted by orchestrator; user checkpoint 727a942.
+  The original documentation-only implementation evidence below is historical.
 - Scope: documentation only. Changed files:
   `docs/architecture.md`, new `docs/providers/openrouter.md`, and
   `docs/development-progress.md`. No tests added/changed or code implemented.
@@ -1337,3 +1336,80 @@ documentation task.
   files outside the three authorized documentation paths were edited.
 - Approved next action: orchestrator reviews M2b-0; M2b-1a then awaits user
   authorization, not automatic implementation.
+
+## Task record: MB-M2B-001A (M2b-1a)
+
+- Status: **READY FOR VERIFICATION**, pending orchestrator review. No acceptance
+  of this implementation is claimed; M2b-1b and later tasks remain PENDING.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Starting state: clean working tree on `benchmark-harness-development` verified;
+  checkpoint `727a942` supplied by orchestrator. M2b-0 acceptance and user
+  checkpoint recorded above on orchestrator authority. M1's final checkpoint is
+  `01a47ff`; older checkpoint-pending statements remain historical evidence.
+- Changed files:
+  - `src/model_benchmarks/jsonio.py`: exact opt-in `parse_float_decimal`, separate
+    recursive Decimal value alias and literal/bool overloads; unchanged default
+    float helper, integers, JSONValue and serializers. Non-bool flag raises
+    MalformedJSONError. Length (160 characters) precedes exact construction with
+    a private InvalidOperation-trapping context; finiteness and tuple bounds
+    follow. Bounds/construction failures become fixed MalformedJSONError outside
+    exception handlers, retaining no constructor/bounds exception chain. No
+    monetary sign restriction, normalization, float intermediate or formatting.
+  - `tests/test_jsonio_decimal.py`: 79 new cases covering A–F compatibility,
+    exact representations, token/magnitude/integer limits, strictness, safe
+    exception chains, caller context/traps/flags, overloads and serialization.
+    Structural spies verify pre-construction token refusal and no formatting of
+    huge exponents. Existing tests were not edited.
+  - `docs/architecture.md` and `docs/providers/openrouter.md`: only N7/N9
+    clarification distinguishing whole-body strict-parser failures from semantic
+    optional accounting failures and deferring money validation to the adapter.
+  - `docs/development-progress.md`: authorized acceptance/status reconciliation
+    and this task record.
+- Tool preflight: uv 0.13.13, Python 3.14.7, Ruff 0.17.7, mypy 2.4.1;
+  `uv check --help` succeeded and cached ty 1.4.0 ran offline. No provisioning,
+  synchronization, installation or download needed/performed.
+- Initial focused run: 77 passed, 1 failed (new test mistakenly called
+  `ModelConfiguration.to_dict`; corrected to existing `to_json_obj`). Initial
+  Ruff check: exit 1, three E501 findings. Initial mypy and ty: exit 1, each two
+  diagnostics (the mistaken method and a Decimal subclass formatting spy missing
+  its optional context argument). Corrected only the new tests/authorized source;
+  no production behavioral failure or existing assertion was changed. Added one
+  mantissa/token boundary case. Authorized files formatted with
+  `uv run --locked --no-sync --offline ruff format src/model_benchmarks/jsonio.py tests/test_jsonio_decimal.py`
+  (exit 0, `2 files reformatted`).
+
+### Actual implementation verification
+
+Commands run from the project root; all final commands below exited 0:
+
+| Exact command | Exit | Key output |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline pytest -q tests/test_jsonio_decimal.py` | 0 | `79 passed in 0.04s` |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | `28 files already formatted` |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | `All checks passed!` |
+| `uv run --locked --no-sync --offline mypy` | 0 | `Success: no issues found in 13 source files` |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | `All checks passed!` (experimental-command warning) |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | `750 passed in 3.64s` |
+
+- Counts: 750 collected/passed, 0 failed/skipped; 671 existing plus 79 new cases.
+  Both type checkers accept all existing callers unchanged.
+- After recording this ledger, all five gate commands were repeated individually:
+  each exited 0 with identical lint/format/type results; pytest reported
+  `750 passed in 3.70s`. An attempted shell-loop wrapper using `eval` was rejected
+  by the portable shell scanner before execution (NOT RUN, no exit code); the
+  ordinary individual commands above were used instead.
+- Supplementary checks (exit 0): `shasum uv.lock` returned
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5  uv.lock`; `git diff --check`
+  produced no output; `ls -A results` produced no output. `git status --short
+  --untracked-files=all` and `git diff --stat` confirm only authorized paths
+  (the new untracked test is excluded from diff stat by Git).
+- Integrity: lock hash unchanged; `dependencies = []` unchanged; pre-existing
+  `results/` remains empty and untouched. No network/API or credential access,
+  candidate execution, other-project/global changes, commits, push, merge or
+  branch switches. Test/tool caches may be refreshed by ordinary offline checks.
+- Known limitations: runtime model identity is unverified; independent acceptance
+  remains pending. General parser bounds intentionally reject the entire body,
+  not just an accounting field. No adapter, provider accounting/classification,
+  transport, simulation or M2b-1b implementation. No unresolved blocker found.
+- Approved next action: orchestrator review of M2b-1a (MB-M2B-001A).

@@ -437,6 +437,15 @@ duplicate/depth/UTF-8/size checks, and use M1 `encode_decimal` for money output.
 Default integer JSON behavior remains unchanged. M2b-1a tests exact fractional,
 exponent, zero and integer cases plus limits and malformed input.
 
+**N7/N9 clarification:** A strict-parser resource or safety limit violation,
+including a numeric token longer than `MAX_DECIMAL_TOKEN_CHARS` (160) or outside
+the Decimal bounds, fails strict parsing of the whole body; a later adapter may
+classify this as PROTOCOL_ERROR. Successfully parsed but semantically invalid
+optional accounting becomes UNAVAILABLE plus a finding, preserving an otherwise
+usable answer (N9). The parser is provider-neutral, enforcing only general bounds
+and no monetary semantics. The future provider adapter must explicitly convert
+integer-valued money (e.g. `"cost": 0`, parsed as int) and validate non-negativity.
+
 Reported cost is not reconciled billed cost. M2 treats valid provider cost as
 REPORTED USD subject to LIVE denomination/semantics confirmation; incomplete
 cost is UNAVAILABLE, not zero. Reported zero is REPORTED 0. BYOK is unsupported

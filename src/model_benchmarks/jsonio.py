@@ -49,14 +49,23 @@ import math
 import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Context, Decimal, InvalidOperation
 from enum import StrEnum
-from typing import NoReturn, cast
+from typing import Literal, NoReturn, cast, overload
 
 from model_benchmarks.errors import MalformedJSONError, RecordError
 
 type JSONScalar = None | bool | int | float | str
 type JSONValue = JSONScalar | list[JSONValue] | dict[str, JSONValue]
+type DecimalJSONValue = (
+    None
+    | bool
+    | int
+    | Decimal
+    | str
+    | list[DecimalJSONValue]
+    | dict[str, DecimalJSONValue]
+)
 type FrozenJSON = (
     None | bool | int | float | str | tuple[FrozenJSON, ...] | Mapping[str, FrozenJSON]
 )
@@ -64,6 +73,7 @@ type FrozenJSON = (
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 MAX_DEPTH = 64
 MAX_INT_DIGITS = 4300
+MAX_DECIMAL_TOKEN_CHARS = 160
 MAX_MONEY_INTEGER_DIGITS = 64
 MAX_MONEY_FRACTION_DIGITS = 64
 
@@ -82,6 +92,10 @@ _TIMESTAMP_RE = re.compile(
     r"([0-9]{2})\.([0-9]{6})Z$"
 )
 _DECIMAL_RE = re.compile(r"^(0|[1-9][0-9]*)(\.[0-9]+)?$")
+
+# Decimal(string, context) is exact; unlike create_decimal it never rounds.
+# Explicit traps isolate construction failures and flags from the caller.
+_PARSE_CONTEXT = Context(traps=[InvalidOperation])
 
 # Recognizable credential values.  These patterns are shared with the schema
 # credential guard so path redaction applies the exact same value rules.
@@ -155,6 +169,26 @@ def _parse_float(text: str) -> float:
     return value
 
 
+def _parse_decimal(text: str) -> Decimal:
+    if len(text) > MAX_DECIMAL_TOKEN_CHARS:
+        raise MalformedJSONError("decimal token exceeds the configured character limit")
+    try:
+        value = Decimal(text, _PARSE_CONTEXT)
+    except ArithmeticError, ValueError:
+        # Raise outside the handler so no constructor diagnostics are retained.
+        pass
+    else:
+        if not value.is_finite():
+            raise MalformedJSONError("non-finite decimal number is not allowed")
+        try:
+            ensure_decimal_bounds(value, "")
+        except RecordError:
+            pass
+        else:
+            return value
+    raise MalformedJSONError("decimal number exceeds the supported bounds")
+
+
 def _make_parse_int(max_int_digits: int) -> Callable[[str], int]:
     def parse_int(text: str) -> int:
         digits = text[1:] if text.startswith("-") else text
@@ -226,19 +260,59 @@ def _check_unicode_strings(node: object, path: str = "") -> None:
             _check_unicode_strings(value, _index_path(path, index))
 
 
+@overload
 def loads_strict(
     data: bytes | str,
     *,
     max_bytes: int = MAX_INPUT_BYTES,
     max_depth: int = MAX_DEPTH,
     max_int_digits: int = MAX_INT_DIGITS,
-) -> JSONValue:
+    parse_float_decimal: Literal[False] = False,
+) -> JSONValue: ...
+
+
+@overload
+def loads_strict(
+    data: bytes | str,
+    *,
+    max_bytes: int = MAX_INPUT_BYTES,
+    max_depth: int = MAX_DEPTH,
+    max_int_digits: int = MAX_INT_DIGITS,
+    parse_float_decimal: Literal[True],
+) -> DecimalJSONValue: ...
+
+
+@overload
+def loads_strict(
+    data: bytes | str,
+    *,
+    max_bytes: int = MAX_INPUT_BYTES,
+    max_depth: int = MAX_DEPTH,
+    max_int_digits: int = MAX_INT_DIGITS,
+    parse_float_decimal: bool,
+) -> JSONValue | DecimalJSONValue: ...
+
+
+def loads_strict(
+    data: bytes | str,
+    *,
+    max_bytes: int = MAX_INPUT_BYTES,
+    max_depth: int = MAX_DEPTH,
+    max_int_digits: int = MAX_INT_DIGITS,
+    parse_float_decimal: bool = False,
+) -> JSONValue | DecimalJSONValue:
     """Parse strict JSON from bytes or text and return the top-level object.
 
     The input type must be exactly ``bytes`` or exactly ``str``; other types,
     including ``bytearray`` and subclasses of ``bytes``/``str``, raise
     ``MalformedJSONError``.  The top-level JSON value must be an object.
+    ``parse_float_decimal`` must be exactly a bool or raises
+    ``MalformedJSONError``. When true, fractional/exponent tokens become exact
+    Decimals, limited to ``MAX_DECIMAL_TOKEN_CHARS`` and general Decimal bounds;
+    negative values are allowed. Integers and default float parsing are unchanged.
     """
+    if type(parse_float_decimal) is not bool:
+        raise MalformedJSONError("parse_float_decimal must be a bool")
     if type(data) is bytes:
         if len(data) > max_bytes:
             raise MalformedJSONError("input exceeds the configured byte limit")
@@ -267,7 +341,7 @@ def loads_strict(
             text,
             object_pairs_hook=_object_pairs,
             parse_constant=_reject_constant,
-            parse_float=_parse_float,
+            parse_float=_parse_decimal if parse_float_decimal else _parse_float,
             parse_int=_make_parse_int(max_int_digits),
         )
     except MalformedJSONError:
@@ -285,7 +359,7 @@ def loads_strict(
     if type(parsed) is not dict:
         raise MalformedJSONError("top-level JSON value must be an object")
     _check_unicode_strings(parsed)
-    return cast(JSONValue, parsed)
+    return cast(JSONValue | DecimalJSONValue, parsed)
 
 
 def ensure_utf8(value: str, path: str) -> None:

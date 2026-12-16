@@ -256,6 +256,15 @@ never through float. N7 extends loads_strict with keyword-only opt-in flag
 finite value then ensure_decimal_bounds; strict duplicates/depth/UTF-8/size
 checks retained, encode_decimal for output. This extension is M2b-1a only.
 
+**HARNESS POLICY — N7/N9:** A strict-parser resource or safety limit violation,
+including a >160-character or out-of-bounds numeric token, fails strict parsing
+of the whole body; a later adapter may classify this as PROTOCOL_ERROR.
+Successfully parsed but semantically invalid optional accounting becomes
+UNAVAILABLE plus a finding, without discarding an otherwise usable answer.
+The parser is provider-neutral: only general bounds, no monetary semantics.
+The future provider adapter explicitly converts integer-valued money (e.g.
+`"cost": 0`, parsed as int) and validates non-negativity.
+
 **HARNESS POLICY — N11:** BYOK unsupported; is_byok:true sets actual cost
 UNAVAILABLE plus COST_EXCLUDES_UPSTREAM. Incomplete/malformed cost unavailable,
 never zero; provider-reported zero is REPORTED 0, including free/insurance
