@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE; MB-M2B-001B-R2 accepted by orchestrator; M2b-2 PENDING. |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a COMPLETE by orchestrator acceptance; M2b-2b/2c PENDING. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1275,8 +1275,10 @@ or live validation is authorized here.
 | --- | --- | --- | --- |
 | M2b-0 (`MB-M2B-000`) | senior-coder | COMPLETE | accepted by orchestrator; user checkpoint 727a942. |
 | M2b-1a (`MB-M2B-001A`) | senior-coder | COMPLETE | Accepted by orchestrator (independent gate rerun, 750 passed); user checkpoint 3bda764. |
-| M2b-1b (`MB-M2B-001B`) | junior-coder (initial + correction 1); senior-coder (R2) | COMPLETE | Accepted by orchestrator after MB-M2B-001B-R2; pytest 865 passed; awaiting user checkpoint commit. |
-| M2b-2 | senior-coder | PENDING | Credentials, HTTPS, network guard/loopback tests; depends on M2b-1b and certificate/worker-bound decisions. |
+| M2b-1b (`MB-M2B-001B`) | junior-coder (initial + correction 1); senior-coder (R2) | COMPLETE | Accepted by orchestrator after MB-M2B-001B-R2; pytest 865 passed; final checkpoint cded30a. |
+| M2b-2a (`MB-M2B-002A`) | senior-coder | COMPLETE | Accepted by orchestrator; explicit credential access only; awaiting user checkpoint commit. |
+| M2b-2b | senior-coder | PENDING | Restricted HTTPS transport; depends on acceptance of 2a. |
+| M2b-2c | senior-coder | PENDING | Network guard, synthetic loopback certificates and mandatory real-loopback HTTPS verification; depends on 2b. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
 | M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
@@ -1788,3 +1790,170 @@ All project commands ran locked, no-sync, offline. No provisioning/download.
 - Accepted next action: user checkpoint commit, then resolve the A7
   DNS-worker bound, the certificate-production decision and the real-socket
   SSL shutdown evidence before M2b-2. M2b-2 stays PENDING.
+
+### Final M2b-1b checkpoint and approved M2b-2 subdivision
+
+- Orchestrator supplied final checkpoint **`cded30a`** for accepted M2b-1b;
+  MB-M2B-002A independently verified the branch and clean starting working tree.
+  The withdrawn first acceptance, correction cycle 1, external-source-review
+  R2 and renewed/final orchestrator acceptance remain recorded above. The
+  final accepted baseline is 865 passing tests, not the withdrawn 827-test
+  checkpoint. Earlier "awaiting checkpoint" statements are historical.
+- User approved sequential **M2b-2a credentials**, **M2b-2b restricted HTTPS**,
+  **M2b-2c network guard/synthetic certificates/real-loopback HTTPS**. Only 2a
+  is authorized by MB-M2B-002A; 2b and 2c remain PENDING.
+- User-approved **T1:** two outstanding DNS workers per process, counting
+  abandoned workers (resolves A7 numeric-bound decision). **T2:** standard
+  production trust plus separate synthetic loopback certificate fixtures.
+  **T3:** real-loopback HTTPS verification mandatory in M2b-2c.
+  **T4:** monotonic deadlines/durations, with observed UTC timestamps preserved;
+  resolves the M2b-1b wall-clock open item. Common-interface validators remain
+  unchanged in 2a. These decisions are documented, not implemented transport.
+
+## Task record: MB-M2B-002A — M2b-2a credentials
+
+- Status: **COMPLETE** — accepted by orchestrator; awaiting user checkpoint commit.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Starting state: branch `benchmark-harness-development`, HEAD `cded30a`,
+  clean tracked/untracked working tree. No branch change or Git mutation.
+- Authorized changed/created files only:
+  - `src/model_benchmarks/credentials.py`
+  - `tests/test_credentials.py`
+  - `docs/architecture.md`
+  - `docs/development-progress.md`
+- Implemented a plain immutable slotted `BearerCredential`, explicit absolute-
+  path loader, synthetic validating factory, wire-only header accessor, fixed
+  redacted representations/formatting, serialization refusal, identity equality
+  and exact known-secret matching. ASCII string matching decodes on demand;
+  no persistent second secret string is kept.
+- Safe opening traverses from `/` using fd-relative no-follow directory opens;
+  final no-follow stat precedes RDONLY/NOFOLLOW/CLOEXEC/NONBLOCK open and fstat
+  regular-type/device/inode/owner/exact-0400-or-0600 checks. Early size ≤4098;
+  actual read cap 4099; short reads supported. All fds close in finally blocks.
+  One CRLF or LF is removed, then 20–4096 ASCII token68 bytes are required.
+  All filesystem diagnostics are fixed and raised outside exception handlers,
+  with neither OS cause nor context. No provider prefix policy is added.
+- Tests: **144 new cases**, mapped to A–G in the test file: valid boundaries,
+  endings/formats/header/Protocol; invalid contents; safe modes/path/type/owner/
+  inode/device checks and swaps (real FIFO race, no writer/thread); bounded/
+  short reads, missing platform capabilities; every fd closed; injected errno
+  diagnostics at root/ancestor/stat/open/fstat/read; redacted pytest assertions;
+  pickle all protocols/copy/JSON/dataclass/vars/mutation refusal; existing model
+  and exchange exclusion; exact matching; reload and ordinary-model no-access.
+
+### Actual verification and intermediate corrections
+
+Tool preflight (all commands exited 0): `pwd`,
+`git status --short --untracked-files=all` (clean),
+`git branch --show-current` (`benchmark-harness-development`), `uv --version`
+(0.13.13), `uv run --locked --no-sync --offline python --version` (3.14.7),
+`uv check --help` (available),
+`uv run --locked --no-sync --offline ruff --version` (0.17.7),
+`uv run --locked --no-sync --offline mypy --version` (2.4.1).
+No sync, provisioning, install or download was needed.
+
+Intermediate commands (each invocation is retained here, not represented as a
+successful final gate):
+
+| Command | Invocation results, in order |
+| --- | --- |
+| `uv run --locked --no-sync --offline ruff format src/model_benchmarks/credentials.py tests/test_credentials.py` | exit 0: 2 reformatted; exit 0: 1 reformatted/1 unchanged; exit 0: 1 reformatted/1 unchanged |
+| `uv run --locked --no-sync --offline ruff check .` | exit 1: 1 quoted-annotation finding; exit 0: clean; exit 1: 1 suppress-style finding |
+| `uv run --locked --no-sync --offline mypy` | exit 1: 16 diagnostics; exit 1: 5 diagnostics; exit 1: 1 diagnostic |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | exit 1: 7 diagnostics; exit 0: clean; exit 0: clean |
+| `uv run --locked --no-sync --offline pytest -q tests/test_credentials.py` | exit 1: 131 passed/9 failed; exit 0: 140 passed; exit 0: 144 passed |
+
+Initial corrections concerned only the new files: typed constructor/override
+signatures, explicit invalid-input casts, test fixture directory creation,
+actual existing model/exchange API names, and limiting injected fstat errors
+to the synthetic inode (unrestricted injection also hit pytest capture fds).
+Later type/style corrections used a distinct callable-loop variable, explicit
+integer stat-field conversion and a non-pass exception classification. No
+existing test or expectation was changed; all final checks pass.
+
+Final five-command gate from project root:
+
+| Exact command | Exit | Actual key output |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | `36 files already formatted` |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | `All checks passed!` |
+| `uv run --locked --no-sync --offline mypy` | 0 | `Success: no issues found in 21 source files` |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | `All checks passed!` (standard experimental warning) |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | `1009 passed in 4.39s` |
+
+Counts: 1009 passed, 0 failed/skipped; 865 existing + 144 new. Supplemental
+checks: `shasum uv.lock` exit 0, unchanged
+`d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`; `git diff --check` exit 0;
+`ls -A results` exit 0, empty; `git status --short --untracked-files=all`
+exit 0, authorized files only (this ledger was updated after that first check).
+`git diff --quiet cded30a -- src/ tests/test_*.py ':!tests/test_credentials.py'; echo $?`
+reported 0: no tracked existing source/tests changed (the new credential module
+is untracked and separately listed by status). `pyproject.toml` still declares
+`dependencies = []`; configuration and lockfile were not modified.
+
+Post-ledger rerun: all five exact gate commands above exited 0 again (36
+formatted; lint clean; mypy 21 files; ty clean; **1009 passed in 4.37s**).
+All supplementary checks above again exited 0; status listed exactly the four
+authorized files, results was empty, and the lock hash was unchanged.
+`git rev-parse --short HEAD` exited 0 with `cded30a`;
+`git diff --quiet cded30a -- pyproject.toml uv.lock` exited 0.
+
+### Limitations, integrity and approved next action
+
+- No real credential file, environment/home credential discovery, provider
+  configuration or keychain access. Synthetic file writes/chmod/FIFOs/symlinks
+  are confined to pytest tmp_path. No network/DNS/socket/TLS/openssl/certificate
+  generation, subprocesses or sleeps in implementation/tests; no dependency
+  changes, installations/downloads, commits, pushes or merges. Routine test and
+  type-check caches are incidental; results/ remains untouched and empty.
+- Ancestors are trusted; symlink aliases (including macOS /var,/tmp,/etc) are
+  refused rather than resolved. Writable-ancestor races are mitigated by fds
+  and inode checks, not concurrent same-inode hostile writes. Atime may update.
+  Python memory erasure and resistance to deliberate introspection/debugger
+  access are not guaranteed. Exact matching does not detect transformed or
+  split secret representations; transport-boundary scanning and N16 withholding
+  remain M2b-2b/M2c. T1–T4 transport integration and real-loopback verification
+  remain deferred; runtime model identity is unverified.
+- No unresolved implementation blocker or policy conflict. Recommended next
+  action: orchestrator verification of MB-M2B-002A; 2b/2c remain PENDING pending
+  sequential acceptance/authorization. This record does not authorize COMPLETE.
+
+### Orchestrator acceptance of MB-M2B-002A
+
+Accepted by orchestrator. The orchestrator reviewed credentials.py in full and
+the key tests (FIFO race, oversize/lying fstat, diagnostics, reload/no-access),
+and independently reran the gate:
+- ruff format: 36 files, exit 0;
+- ruff check: exit 0;
+- mypy: 21 files, exit 0;
+- uv check (ty 1.4.0): exit 0;
+- pytest: 1009 passed.
+
+Confirmed separately:
+- uv.lock d2ffc7ee… unchanged;
+- non-authorized tracked files match the cded30a hashes;
+- results/ empty;
+- only the 4 authorized files changed.
+
+The orchestrator probe confirmed that an O_DIRECTORY open of a FIFO fails
+immediately with ENOTDIR on macOS. A separate tester was NOT REQUIRED: this is
+a local primitive with synthetic tests and no live I/O, and tester verification
+is planned at the M2d boundary. Awaiting user checkpoint commit.
+
+Accepted non-blocking notes:
+- (a) The final open omits O_NOCTTY. The lstat pre-check plus the fstat S_ISREG
+  check make the risk minimal, so this is an optional hardening.
+- (b) The raw read buffer is not overwritten (no erasure is claimed).
+- (c) contains_secret decodes the token on each str call. This is the
+  documented choice.
+- (d) os.read failures report the generic "could not be opened" wording
+  (wording only).
+- (e) test_g reloads the credentials module, so other tests must reference the
+  classes via the module attribute (they currently do).
+
+The pre-acceptance next-action paragraph above is historical. Accepted next
+action: user checkpoint commit, then M2b-2b (still PENDING; it must measure the
+actual wire header line against the http.client limits and enforce T1/T4).
+M2b-2b/2c remain PENDING. This ledger-only acceptance update does not change
+implementation or rerun the functional gate.

@@ -330,6 +330,9 @@ in the provider reference.
 | N18 | Header allowlist in provider reference; value ≤256 bytes, ≤32 entries, secret-scanned; never retain Location. |
 | N19 | Omit optional HTTP-Referer, X-OpenRouter-Title and X-OpenRouter-Categories attribution headers. |
 
+A7's numeric bound is resolved by T1 below; N15's production-trust and
+synthetic-certificate decisions are resolved by T2/T3 below.
+
 ### Modules and dependency direction
 
 M1 remains `errors → jsonio → schema → trial → storage`. New modules under
@@ -497,6 +500,9 @@ tolerance, or a finding); a new finding would require vocabulary authorization.
 The existing rejection of backwards wall timestamps is unchanged. The findings
 vocabulary remains exactly 13 members.
 
+The authoritative-clock decision is now resolved by T4 below; this historical
+M2b-1b description does not itself change the common-interface validators.
+
 Exchange validation semantics implemented in M2b-1b:
 
 | Fidelity | Retained evidence rule |
@@ -535,6 +541,81 @@ referenced by `Finding.evidence_sha256`. The media type is
 **Deferred:** `credentials.py`, `transport.py`, the network guard and loopback
 tests (M2b-2); provider parsing/classification/N16 scanning (M2c);
 reconciliation and controller policy (M5/M6); independent acceptance (M2d).
+
+### M2b-2 subdivision, transport decisions T1–T4 and M2b-2a credentials
+
+The user approved sequential scopes: **M2b-2a** credentials only (implemented
+here); **M2b-2b** restricted HTTPS transport (PENDING); **M2b-2c** external-network
+guard, separate synthetic certificate fixtures and loopback HTTPS verification
+(PENDING). The older combined-scope/deferred descriptions above are historical.
+No transport, DNS, TLS, certificate production or network guard is implemented
+by M2b-2a.
+
+- **T1:** two outstanding DNS workers per process, including abandoned workers;
+  resolves A7's numeric-bound item. Enforcement belongs to M2b-2b.
+- **T2:** standard production trust, with separate synthetic loopback certificate
+  fixtures; no synthetic production trust. Fixture production is M2b-2c, not 2a.
+- **T3:** real-loopback HTTPS verification is mandatory in M2b-2c, including the
+  required SSL shutdown/deadline evidence; simulations are not a substitute.
+- **T4:** deadlines and durations use the monotonic clock; observed UTC
+  timestamps are preserved. This resolves the M2b-1b wall-clock open item and
+  does not authorize clamping observations or adding a finding. Existing common
+  interfaces (including rejection of backwards wall timestamps) are unchanged
+  in 2a; transport integration is deferred to 2b.
+
+`credentials.py` implements structural `AuthorizationSource` compatibility via
+`BearerCredential.authorization_header() -> tuple[str, bytes]`. This sole
+material-yielding public accessor returns the wire-only Authorization pair;
+callers must never retain or log its value. Ordinary construction is refused;
+the loader and explicitly synthetic/test `from_token_bytes(token: bytes)`
+factory perform identical token validation (the factory takes a token, not
+newline-terminated file bytes). The plain slotted object is immutable, uses
+identity equality/hash, and has fixed redacted repr/str/format for every format
+specification. Pickle/reduce/getstate/copy/deepcopy are refused; it is not a
+dataclass, mapping, iterable, JSON record or object with a `__dict__`.
+
+`load_bearer_credential(path: str | os.PathLike[str])` requires an explicit
+absolute path: relative paths depend on cwd. There is no environment/home
+discovery, default path, expansion, import-time access or symlink resolution.
+Empty, dot, dot-dot and NUL components are refused. Directory-relative traversal
+starts at `/`, opens each ancestor with read-only DIRECTORY/NOFOLLOW/CLOEXEC,
+and closes the previous parent. **No symlink anywhere** is accepted: on macOS
+`/var`, `/tmp` and `/etc` are symlinks, so pass `/private/var`, `/private/tmp`
+and `/private/etc` paths instead. Ancestors are trusted; their ownership/modes
+are not restricted. Fd-relative opening and inode checks mitigate writable-
+ancestor replacement races, not concurrent hostile writes to the same inode.
+
+Pre-open no-follow stat refuses non-regular final objects; the final open uses
+RDONLY/NOFOLLOW/CLOEXEC/NONBLOCK (a raced-in FIFO cannot block). Fstat rechecks
+regular type and `(st_dev, st_ino)`, effective-user ownership, and mode exactly
+0400 or 0600 (special bits also refused). Stat size must be ≤4098; actual reads
+are independently capped at 4099 bytes and reject >4098, including growth or
+misreported size. Short reads are supported; actual bytes govern validation.
+All fds close in finally blocks. Unsupported safe-open capabilities fail closed.
+No writes, repairs or deliberate timestamp changes occur; atime may update.
+
+Remove exactly one terminal CRLF, otherwise one LF, never whitespace stripping
+or repeated removal. The remaining token must be 20–4096 ASCII token68 bytes,
+with optional `=` padding only at the end. Bare CR, embedded whitespace/control
+characters and non-ASCII are refused. This is N6 harness policy, not a provider
+key-format guarantee; no prefix is required or reported here.
+
+`CredentialUnavailableError` and `CredentialFormatError` extend the existing
+`CredentialError`. Diagnostics contain fixed messages and fixed field labels,
+never actual paths or content. OSErrors map by errno to fixed not-found,
+symlink/non-directory, inaccessible or generic-open classifications. Sanitized
+errors are raised outside exception handlers, with neither cause nor context
+retaining the OS exception. This does not promise traceback-local redaction or
+secrecy from deliberate debugger/slot/gc/ctypes introspection. Python immutable
+bytes may be copied/interned; **memory erasure is not guaranteed**.
+
+`contains_secret(data: bytes | bytearray | memoryview | str) -> bool` performs
+an exact case-sensitive substring search without mutating input. ASCII text is
+decoded on demand, avoiding a permanently retained second secret string. The
+matcher does not detect JSON Unicode escapes, Base64, URL encoding, or splitting
+across chunks. Applying scans at transport/normalization boundaries and N16
+whole-body withholding remains M2b-2b/M2c work; this primitive alone is not
+complete credential detection.
 
 ### Decimal accounting and token measurements
 
@@ -618,6 +699,9 @@ demonstrated by real-socket loopback tests, including DNS/connect/TLS/header/bod
 stalls and slow-drip. The numeric worker bound is not approved: to be proposed
 in M2b-2 and approved by the orchestrator/user.
 
+Resolved by T1 above (two per process); real-socket evidence remains mandatory
+under T3, not established by M2b-2a.
+
 ### Testing strategy
 
 Two layers: `SimulatedAdapter` exercises callers above the contract;
@@ -635,6 +719,9 @@ constructed with explicit host/port/CA trust configuration for loopback tests,
 while OpenRouter hard-codes production endpoint and exposes no override.
 Certificate production is OPEN: stdlib cannot generate certificates; choose
 committed static synthetic fixtures or a system tool before M2b-2; no downloads.
+
+Trust/fixture separation and mandatory verification are now approved by T2/T3
+above; fixture implementation/verification remains M2b-2c.
 
 ### Implementation sequence and per-task acceptance
 
