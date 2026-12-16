@@ -427,6 +427,115 @@ M1 schema member. The binding M1 rule from `docs/storage/README.md` is:
 Full validated history is required on every `put_artifact`, including reuse.
 Partial pre-RESPONSE_RECORDED bytes belong in failure evidence, not raw_response.
 
+### M2b-1b implemented common interfaces
+
+**Implemented (M2b-1b).** The ordering gap between the common contract and the
+later HTTPS transport is resolved: `adapter.py` defines the shared transport
+surface `TransportLimits`, `TransportRequest`, `TransportOutcome`,
+`TransportFailure`, `TransportTiming`, `TransportPhase`, `RequestSendState`,
+`AuthorizationSource`, and the `ModelTransport` Protocol. `transport.py`
+(M2b-2) will implement `ModelTransport`; `simulation.py` already uses it.
+No provider-specific behavior lives in these types.
+
+Implemented module names and dependency direction are:
+
+```text
+errors -> jsonio -> schema -> adapter -> exchange -> simulation
+```
+
+None of these modules imports `trial` or `storage`; M5 owns publication.
+`adapter.py` contains the closed enums, `ModelRequest`, identity comparison,
+and the shared transport contract. `exchange.py` contains `AdapterResult`,
+the `ModelAdapter` Protocol, the `ExchangeRecord` builder/validator and
+`load_exchange`/`dump_exchange`. This finalizes the indicative module table
+above without a runtime or typing back-reference. Every result loads its bytes
+through the single complete strict canonical exchange validator and compares
+all duplicated response, failure, identity, accounting and timing evidence in
+canonical JSON form (including Decimal spelling). `AdapterResult.from_exchange`
+derives those fields, while the public constructor still validates them.
+`simulation.py` contains `SteppingMonotonicClock`, `FixedStepWallClock`,
+`SequentialIds`, `ScriptedTransport`, and `SimulatedAdapter`.
+
+Simulation timing is always `TimingSource.SIMULATED`; its elapsed
+`Measurement` is UNAVAILABLE with reason
+`"simulated run; not a live measurement"`, and the exchange carries the
+`SIMULATED_TIMING` finding. Simulated elapsed nanoseconds are fixture data,
+never API performance evidence. Injected clocks and ids make repeated runs
+byte-identical.
+
+Transport send provenance is `NOT_SENT` (positive evidence that zero request
+bytes were written), `UNCERTAIN` (partial write or unknown delivery; the default)
+or `SENT` (all bytes written). A response status or successful outcome requires
+SENT. Transport failure charge status is NOT_SENT iff send state is NOT_SENT;
+NOT_SENT forbids a status or received bytes. Transport failures cannot report
+provider charges. Adapter/exchange failures likewise cannot claim NOT_SENT
+alongside an HTTP status or received evidence. No send-state field is added to
+the exchange schema; it enforces the corresponding available evidence only.
+
+Raw received headers retain ISO-8859-1 strings, matching `http.client` decoding.
+At most 100 fields are representable. Each pair is budgeted as the ISO-8859-1
+bytes of `name + ": " + value + "\r\n"`, at most 65,536 bytes (four framing
+bytes included); unencodable strings are rejected. This is the normalized-pair
+line budget, not a reconstruction of original whitespace. The future transport
+must also enforce the actual wire-line limit (including continuation lines).
+The separate N18 retained-header limits and provider filtering stay unchanged.
+
+Raw body/header fields and normalized answers are excluded from representations,
+including exchange request/response/record and result bytes, so repr/str/format
+do not dump secrets or multi-MiB content. Raw fixture and transport attributes
+remain accessible; no answer/body pattern rejection is introduced. Evidence
+containers use explicit value equality, preserving comparisons while preventing
+pytest's generated-dataclass equality explanation from exposing raw fields.
+
+Timing phases are an ordered unique subset of DNS, CONNECT, TLS, REQUEST_SENT,
+HEADERS_RECEIVED, BODY_COMPLETE, with non-decreasing offsets ≤ elapsed_ns.
+Scripts validate this at construction: an explicit total governs, otherwise
+the maximum phase offset governs, otherwise the injected monotonic delta does.
+Wall-clock duration is deliberately not required to equal monotonic elapsed.
+**M2b-2 open issue:** resolve wall-clock adjustments (authoritative clock,
+tolerance, or a finding); a new finding would require vocabulary authorization.
+The existing rejection of backwards wall timestamps is unchanged. The findings
+vocabulary remains exactly 13 members.
+
+Exchange validation semantics implemented in M2b-1b:
+
+| Fidelity | Retained evidence rule |
+| --- | --- |
+| EXACT | Body present; retained length equals received length; hash covers the retained bytes; no transformation. |
+| TRUNCATED | Body present; retained length may be less than received length; hash covers retained bytes; no transformation. |
+| REDACTED | Body present; hash covers the transformed retained bytes; a transformation token is required. The hash does not identify the original. |
+| WITHHELD | No body or retained hash; `RESPONSE_BODY_WITHHELD` required; normalized answer fields must be null. |
+| ABSENT | No body, retained hash, retained bytes, or received bytes. |
+
+Answer copies are at most 1 MiB of UTF-8. An oversized answer becomes null
+with `ANSWER_TOO_LARGE`; a truncated or otherwise non-EXACT answer is never
+marked complete. `answer_complete` additionally requires no failure. The
+16 MiB limit is checked against actual canonical serialized bytes, including
+Base64 expansion and JSON escaping; `max_record_bytes` may only lower it for
+tests. `load_exchange` rejects non-canonical encodings by requiring exact
+re-serialization equality. The findings vocabulary has 13 members, so 65
+distinct codes are currently unrepresentable; the ≤64 cap is tested through
+the private findings validator with a lowered limit rather than by padding
+the enum.
+
+M2b-1b performs pattern-based defence in depth only: free-text fields use
+`has_credential_value_pattern`, and parameters/routing use
+`check_no_credentials`. This is not complete credential detection.
+Known-secret scanning of raw/decoded/escaped bodies, headers, normalized
+fields and diagnostics, plus the N16 whole-body withholding decision, remains
+M2b-2/M2c work performed before record construction. The exchange validator
+does not scan `body_b64` or the normalized answer, because model answers
+may legitimately contain key-like text.
+
+Publication uses existing M1 artifact kinds only: `ArtifactKind.RAW_RESPONSE`
+when a response was recorded, and `ArtifactKind.OTHER` for failure evidence
+referenced by `Finding.evidence_sha256`. The media type is
+`application/json`; the M5 controller publishes bytes, not the adapter.
+
+**Deferred:** `credentials.py`, `transport.py`, the network guard and loopback
+tests (M2b-2); provider parsing/classification/N16 scanning (M2c);
+reconciliation and controller policy (M5/M6); independent acceptance (M2d).
+
 ### Decimal accounting and token measurements
 
 N7 extends `loads_strict` opt-in only; existing defaults and schema round trips

@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0 COMPLETE; M2b-1a READY FOR VERIFICATION, pending orchestrator review. |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE; MB-M2B-001B-R2 accepted by orchestrator; M2b-2 PENDING. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1237,8 +1237,10 @@ All five required commands ran from the project root and exited 0:
 
 ## Next action
 
-Orchestrator review of M2b-1a (MB-M2B-001A). M2b-1b and later tasks remain
-PENDING; no further implementation or live validation is authorized here.
+User checkpoint commit, then resolve the A7 DNS-worker bound, the
+certificate-production decision and the real-socket SSL shutdown evidence
+before M2b-2. M2b-2 and later tasks remain PENDING; no further implementation
+or live validation is authorized here.
 
 ## M2 planning and decisions
 
@@ -1272,8 +1274,8 @@ PENDING; no further implementation or live validation is authorized here.
 | Task | Agent | Status | Scope / dependency |
 | --- | --- | --- | --- |
 | M2b-0 (`MB-M2B-000`) | senior-coder | COMPLETE | accepted by orchestrator; user checkpoint 727a942. |
-| M2b-1a (`MB-M2B-001A`) | senior-coder | READY FOR VERIFICATION | Opt-in exact Decimal parser; pending orchestrator review. |
-| M2b-1b | junior-coder | PENDING | Common adapter, exchange records, simulation; depends on M2b-1a. |
+| M2b-1a (`MB-M2B-001A`) | senior-coder | COMPLETE | Accepted by orchestrator (independent gate rerun, 750 passed); user checkpoint 3bda764. |
+| M2b-1b (`MB-M2B-001B`) | junior-coder (initial + correction 1); senior-coder (R2) | COMPLETE | Accepted by orchestrator after MB-M2B-001B-R2; pytest 865 passed; awaiting user checkpoint commit. |
 | M2b-2 | senior-coder | PENDING | Credentials, HTTPS, network guard/loopback tests; depends on M2b-1b and certificate/worker-bound decisions. |
 | M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
@@ -1339,8 +1341,10 @@ PENDING; no further implementation or live validation is authorized here.
 
 ## Task record: MB-M2B-001A (M2b-1a)
 
-- Status: **READY FOR VERIFICATION**, pending orchestrator review. No acceptance
-  of this implementation is claimed; M2b-1b and later tasks remain PENDING.
+- Status: **COMPLETE** — accepted by orchestrator (independent gate rerun,
+  750 passed); user checkpoint 3bda764. Historical status at implementation
+  time: READY FOR VERIFICATION, pending orchestrator review. The original
+  implementation evidence below is retained as history.
 - Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
   Override: none. Runtime model: not verified.
 - Starting state: clean working tree on `benchmark-harness-development` verified;
@@ -1412,4 +1416,375 @@ Commands run from the project root; all final commands below exited 0:
   remains pending. General parser bounds intentionally reject the entire body,
   not just an accounting field. No adapter, provider accounting/classification,
   transport, simulation or M2b-1b implementation. No unresolved blocker found.
-- Approved next action: orchestrator review of M2b-1a (MB-M2B-001A).
+- Approved next action at implementation time: orchestrator review of
+  M2b-1a (MB-M2B-001A). Orchestrator acceptance note added by MB-M2B-001B:
+  accepted by orchestrator (independent gate rerun, 750 passed); user
+  checkpoint 3bda764. M2b-1b proceeded on that accepted baseline.
+
+## Task record: MB-M2B-001B (M2b-1b)
+
+- Current status: **COMPLETE** — accepted by orchestrator after
+  MB-M2B-001B-R2; see the renewed acceptance note below.
+- Historical reopening: **REOPENED → READY FOR VERIFICATION**
+  (MB-M2B-001B-R2). Acceptance withdrawn — reopened by external source review.
+  Historical acceptance and 827-passed evidence below are preserved, but
+  superseded by the renewed acceptance after R2.
+- Historical status: **COMPLETE** — accepted by orchestrator after correction cycle 1;
+  independent gate rerun: ruff format/ruff check/mypy/uv check (ty 1.4.0) all
+  exit 0, pytest 827 passed; uv.lock d2ffc7ee… unchanged; only authorized
+  files changed; existing tests unchanged. Independent verification:
+  orchestrator review plus gate rerun; separate tester NOT REQUIRED for this
+  foundation layer (no live I/O); tester verification planned at the M2d
+  boundary. Awaiting user checkpoint commit.
+- Historical status: **READY FOR VERIFICATION**, pending orchestrator review.
+  No acceptance of this implementation is claimed; M2b-2 and later tasks
+  remain PENDING.
+- Agent: junior-coder. Configured model:
+  `openrouter-direct/amazon/ergo-1.0`. Override: none. Runtime model: not
+  verified.
+- Starting state (orchestrator-verified): branch
+  `benchmark-harness-development`, HEAD `3bda764`, clean working tree, 750
+  passing tests, Python 3.14.7 via uv, `dependencies = []`, `uv.lock` SHA-1
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`, and empty `results/`.
+- Changed/created files:
+  - `src/model_benchmarks/adapter.py` (1241 lines): closed provider-neutral
+    enums; `TransportLimits`, `TransportRequest`, `TransportTiming`,
+    `TransportFailure`, `TransportOutcome`, `AuthorizationSource`, and
+    `ModelTransport`; `ModelRequest`; `IdentityObservation`,
+    `compare_identity`, and `unverified_runtime_model`; `NormalizedResponse`,
+    `AdapterFailure`, `AdapterResult`, and `ModelAdapter`. `AdapterResult`
+    re-parses the canonical exchange bytes to cross-check embedded accounting.
+  - `src/model_benchmarks/exchange.py` (1218 lines):
+    `ExchangeRecord` and nested immutable groups, strict
+    `load_exchange`/`dump_exchange`, `build_exchange`, `answer_fields`,
+    `NormalizedInput`, `CostEvidence`, and the
+    `model_benchmarks.exchange/1` schema. Enforces fidelity, hashes, answer
+    completeness, cost basis, findings, credential-pattern defence, and the
+    actual canonical serialized-size limit.
+  - `src/model_benchmarks/simulation.py` (685 lines):
+    `SteppingMonotonicClock`, `FixedStepWallClock`, `SequentialIds`,
+    `ExpectedRequest`, `ScriptedOutcome`, `ScriptStep`, `ScriptedTransport`,
+    `SimulatedOutcome`, and `SimulatedAdapter`, with safe request logging and
+    deterministic simulated timing.
+  - `tests/test_adapter.py` (725 lines, 13 cases),
+    `tests/test_exchange.py` (945 lines, 35 cases), and
+    `tests/test_simulation.py` (797 lines, 22 cases): contract validation,
+    immutability, exact bytes/fingerprints, strict loading, all fidelity
+    states, invalid constructions, exact size boundaries, a maximal record,
+    Decimal accounting, identity, credential-marker non-leakage, determinism,
+    script mismatch/exhaustion, simulated/measured timing, tmp-path
+    `TrialStore` integration, and AST import isolation.
+  - `docs/architecture.md`: added "M2b-1b implemented common interfaces"
+    without changing approved policy text.
+  - `docs/development-progress.md`: accepted M2b-1a, updated M2 status, and
+    this task record.
+- Tool preflight: uv 0.13.13, Python 3.14.7, Ruff 0.17.7, mypy 2.4.1, cached
+  ty 1.4.0. No provisioning, synchronization, installation, or download.
+- Intermediate findings/corrections:
+  - One new exchange test initially expected the builder to reject an
+    explicitly inconsistent null answer marked complete; the builder
+    intentionally sanitizes that case, so the test was moved to the direct
+    `NormalizedBlock` constructor, which rejects it.
+  - ty 1.4.0 does not honor mypy-style `# type: ignore` comments in the new
+    test helpers. Dynamic test kwargs were changed to `Any`, a small
+    `setattr` helper was used for frozen-assignment checks, and ty then passed.
+  - Strict loading was tightened so an explicit JSON `null` for
+    `response.retained_len`, a present body's `retained_sha256`, or a present
+    answer's `answer_sha256`/`answer_len` is rejected instead of being treated
+    as a request to recompute the value. A regression test was added.
+  - The maximal actually serialized exchange record was measured at
+    13,286,031 bytes, below the 16,777,216-byte limit. A lowered
+    `max_record_bytes` test proves the total-size check fires independently
+    of the per-field caps.
+
+### Actual implementation verification
+
+Commands run from the project root; all final commands below exited 0:
+
+| Exact command | Exit | Key output |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | `34 files already formatted` |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | `All checks passed!` |
+| `uv run --locked --no-sync --offline mypy` | 0 | `Success: no issues found in 19 source files` |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | `All checks passed!` (experimental-command warning) |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | `820 passed in 4.24s` |
+
+- Counts: 820 collected/passed, 0 failed/skipped; 750 existing plus 70 new
+  cases (13 adapter, 35 exchange, 22 simulation). Focused runs were also used
+  during implementation; the final full suite includes all of them.
+- Supplementary checks (exit 0): `shasum uv.lock` returned
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5  uv.lock`; `ls -A results`
+  produced no output; `git diff --check` produced no output;
+  `git status --short --untracked-files=all` showed only the authorized new
+  files plus `docs/architecture.md` at the time of the pre-ledger check.
+- Integrity: lock hash unchanged; `dependencies = []` unchanged; `results/`
+  remains empty and untouched. No network/API/socket/subprocess use, no
+  credential access, no candidate execution, no installs/downloads, no
+  commits/push/merge/branch changes. Tests use only pytest `tmp_path`.
+- Known limitations: runtime model identity is unverified. Exchange
+  credential checks are pattern-based defence in depth, not complete secret
+  detection; known-secret scanning and N16 withholding remain M2b-2/M2c.
+  Simulated timing is not live evidence. No credentials, HTTPS transport,
+  provider adapter, network guard, reconciliation, controller, or live
+  validation is implemented. Independent acceptance remains pending.
+- Approved next action: orchestrator review of M2b-1b (MB-M2B-001B).
+
+### Correction cycle 1 (orchestrator review)
+
+- Status remains **READY FOR VERIFICATION**; the orchestrator has not accepted
+  the task. This note supersedes the earlier test counts and maximal-size
+  measurement in this record while preserving that history.
+- **C1 (findings vocabulary):** `ExchangeFinding` is reduced to exactly the 13
+  approved codes. The padded codes and the "first 64 members" wording are
+  removed. `exchange.py` now factors membership, duplicate, and count checks
+  into private `_validate_findings(value, path="findings", *, limit=MAX_FINDINGS)`,
+  used by both construction and strict loading. Tests exercise `limit=3`
+  (3 accepted, 4 rejected), `limit=MAX_FINDINGS` with all 13 members, and
+  loaded duplicate and unknown code strings. A test comment and the
+  architecture note that 65 distinct codes are currently unrepresentable
+  because the closed vocabulary has fewer than 64 members.
+- **C1 maximal sizes:** the all-member record contains all 13 findings in a
+  structurally valid WITHHELD/SECRET_EXPOSURE configuration and measures
+  **1,400,659 bytes**. Because `ANSWER_TOO_LARGE` requires a null answer and
+  `RESPONSE_BODY_WITHHELD` requires a null body, all 13 cannot coexist with a
+  retained complete answer and retained 4 MiB response. The full A5 payload
+  test therefore uses the 11 findings compatible with EXACT response/complete
+  answer evidence and measures **13,284,631 bytes**, still below 16,777,216.
+- **C2 (answer content):** removed credential-pattern rejection from
+  `NormalizedResponse` and `NormalizedBlock`. Tests prove that
+  `"Bearer tokens are short-lived"` and `"sk-" + "A"*24` build, serialize,
+  load, and pass through `SimulatedAdapter`. Module docstrings and
+  `docs/architecture.md` now state explicitly that neither `body_b64` nor the
+  normalized answer is pattern-scanned by the record validator; known-secret
+  scanning and N16 withholding remain upstream M2b-2/M2c work.
+- **C3 (cleanup):** removed unused `ModelRequest_from` from
+  `tests/test_simulation.py`; replaced module-level constant assertions in
+  `exchange.py` with `test_exchange_size_constants`.
+- Changed files in this cycle: `src/model_benchmarks/adapter.py`,
+  `src/model_benchmarks/exchange.py`, `tests/test_exchange.py`,
+  `tests/test_simulation.py`, `docs/architecture.md`, and
+  `docs/development-progress.md`. `simulation.py` was unchanged in this cycle.
+- New line counts: adapter 1190; exchange 1231; simulation 685;
+  test_adapter 725; test_exchange 1051; test_simulation 806.
+
+#### Correction cycle 1 verification
+
+| Exact command | Exit | Key output |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | `34 files already formatted` |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | `All checks passed!` |
+| `uv run --locked --no-sync --offline mypy` | 0 | `Success: no issues found in 19 source files` |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | `All checks passed!` (experimental-command warning) |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | `827 passed in 4.30s` |
+
+- Counts: 827 collected/passed, 0 failed/skipped; 750 existing plus 77 new
+  cases (13 adapter, 40 exchange, 24 simulation). Intermediate formatting
+  and mypy union-narrowing failures in the new tests were corrected before
+  this final gate.
+- Supplementary checks (exit 0): `shasum uv.lock` returned
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5  uv.lock`; `ls -A results`
+  produced no output; `git diff --check` produced no output; only authorized
+  files are modified/untracked.
+- Integrity: lock hash unchanged; `dependencies = []`; `results/` remains
+  empty and untouched. No network/API/credential access, candidate execution,
+  installs/downloads, commits, push/merge, or branch changes.
+- Remaining concern to flag: the instruction to use all enum members in the
+  maximal payload record conflicts with the required structural invariants
+  for `ANSWER_TOO_LARGE` and `RESPONSE_BODY_WITHHELD`. This cycle preserves
+  both honest all-member validation (in a WITHHELD record) and the full A5
+  payload check (with the 11 compatible findings); orchestrator review of
+  that interpretation is requested.
+
+### Orchestrator acceptance (post-correction cycle 1)
+
+- **Superseded: Acceptance withdrawn — reopened by external source review
+  (MB-M2B-001B-R2).** The historical decision below is not current acceptance.
+- MB-M2B-001B / M2b-1b is **COMPLETE**: accepted by orchestrator after
+  correction cycle 1. Independent gate rerun: ruff format/ruff check/mypy/
+  uv check (ty 1.4.0) all exit 0, pytest 827 passed; uv.lock d2ffc7ee…
+  unchanged; only authorized files changed; existing tests unchanged.
+  Independent verification: orchestrator review plus gate rerun; separate
+  tester NOT REQUIRED for this foundation layer (no live I/O); tester
+  verification planned at the M2d boundary. Awaiting user checkpoint commit.
+- Accepted non-blocking notes:
+  - (a) Constructors auto-compute omitted `retained_len`,
+    `retained_sha256`, and answer fields, while loading requires them; this
+    is a looser constructor contract.
+  - (b) `SimulatedAdapter` downgrades `answer_complete` to false when no
+    response body is supplied (the safe direction).
+  - (c) M1 `has_credential_value_pattern` is prefix-anchored, so free-text
+    checks catch only values that begin with a marker.
+  - (d) The all-findings record (1,400,659 B) and the maximal-payload record
+    (13,284,631 B) are separate tests, because `ANSWER_TOO_LARGE` and
+    `RESPONSE_BODY_WITHHELD` are structurally incompatible with a retained
+    answer and body.
+- Accepted next action: user checkpoint commit, then resolve the A7
+  DNS-worker bound, the certificate-production decision and the real-socket
+  SSL shutdown evidence before M2b-2. M2b-2 and later tasks remain PENDING.
+
+## Task record: MB-M2B-001B-R2 (external source review integrity correction)
+
+- Status: **COMPLETE** — accepted by orchestrator after MB-M2B-001B-R2;
+  see the renewed acceptance note below. M2b-2 and later remain PENDING.
+- Historical implementation status: **REOPENED → READY FOR VERIFICATION**.
+  Prior M2b-1b acceptance was withdrawn/superseded, not erased. No new
+  acceptance or COMPLETE status was claimed by the implementation agent.
+- Agent: senior-coder. Configured model: `openai-direct/gpt-6.1-sol`.
+  Override: none. Runtime model: not verified.
+- Scope: only the three M2b-1b modules, their three test files, this ledger,
+  and the implemented-interfaces architecture subsection. Branch remains
+  `benchmark-harness-development`, baseline HEAD `3bda764`.
+
+### Reproduction before implementation
+
+Command: `uv run --locked --no-sync --offline pytest -q tests/test_adapter.py -k 'test_r2_'`
+exited **1**, **6 failed, 13 deselected in 0.06s**. Synthetic evidence only.
+
+| Finding | Result | Initial regression evidence |
+| --- | --- | --- |
+| R2-1 | CONFIRMED | `test_r2_1_accounting_only_is_not_exchange`: canonical accounting-only object accepted; expected RecordError did not occur. |
+| R2-2 | CONFIRMED | `test_r2_2_unavailable_requires_unresolved`: unavailable identity with unresolved false accepted. Code also lacked requested/identity linkage; constructor and loader regressions now cover both. |
+| R2-3 | CONFIRMED | `test_r2_3_request_repr_hides_body`: synthetic body marker appeared verbatim in automatic request repr. |
+| R2-4 | CONFIRMED | `test_r2_4_adapter_failure_not_sent_status`: NOT_SENT plus HTTP 200 accepted. Existing outcome code also enforced only the one-way bool implication. |
+| R2-5 | CONFIRMED | `test_r2_5_phase_exceeds_elapsed`: CONNECT offset 2 with elapsed 1 accepted. |
+| R2-6 | CONFIRMED | `test_r2_6_approved_header_line_representable`: exactly 65,536-byte normalized line rejected by the unapproved 8192-byte value cap. |
+
+### Corrections and public API
+
+- `src/model_benchmarks/adapter.py`: removed partial accounting parser and
+  moved `AdapterResult`/`ModelAdapter` to exchange; added closed
+  `RequestSendState` and replaced bool `request_sent` with `send_state`.
+  NOT_SENT requires positive evidence of no bytes written; UNCERTAIN covers
+  partial writes/unknown delivery and is the transport default; SENT means
+  all request bytes written. HTTP status/success requires SENT. NOT_SENT
+  charge/send states are equivalent and forbid status/received bytes.
+  Transport failures reject REPORTED charges; adapter failures reject
+  NOT_SENT with HTTP status. Unavailable identity requires unresolved true.
+  Phases must be unique, canonically ordered, non-decreasing, and within elapsed.
+  Raw fields are excluded from repr; explicit value equality prevents pytest
+  from expanding generated-dataclass raw-field differences.
+- `src/model_benchmarks/exchange.py`: `AdapterResult` now calls `load_exchange`
+  and cross-checks every duplicated field in canonical JSON form, preserving
+  Decimal spelling distinctions. New `from_exchange(record_bytes, *, elapsed)`
+  derives all evidence; the constructor independently validates it. Dependency
+  direction stays adapter primitives → exchange evidence/result → simulation,
+  with no back-reference or cycle. Added requested/identity equality and
+  NOT_SENT/received-evidence consistency. Reprs suppress request/response bytes,
+  header values, answers, and result bytes; whole-record repr stays bounded
+  for body/answer payloads. Fidelity/hash/Base64/canonical guards are unchanged.
+- `src/model_benchmarks/simulation.py`: uses result factory (failure objects
+  are parsed copies, not guaranteed identical objects). Scripted fixtures use
+  send-state enums, infer UNCERTAIN for unknown failed sends, and validate
+  outcome and timing at construction. Explicit elapsed governs, otherwise max
+  phase offset, otherwise injected clock delta. Raw fixture reprs are redacted.
+- Raw headers remain `str` pairs decoded/encodable in ISO-8859-1, matching
+  `http.client`. At most 100 fields; length is the encoded name plus value
+  plus four bytes for `": "` and CRLF, at most 65,536. This normalized-pair
+  budget does not claim to reconstruct wire whitespace; M2b-2 must enforce
+  actual wire-line/continuation limits too. Separate N18 retained-header
+  limits/filtering are unchanged. No body/answer pattern rejection was added.
+- `docs/architecture.md`: only implemented-interfaces subsection updated with
+  these contracts, dependency finalization, and deferred wall-clock decision.
+- `tests/test_adapter.py`, `tests/test_exchange.py`, `tests/test_simulation.py`:
+  **38 added cases**, retaining all prior test objectives; full suite now 865
+  (750 pre-M2b-1b, 77 original M2b-1b, 38 R2 additions).
+
+### Test inventory and adjustments
+
+- Adapter additions: six `test_r2_*` reproductions; seven per-field normalized
+  mismatch cases; factory/evidence cross-checks (identity, accounting, exact
+  Decimal spelling, timing/timestamps, hash, malformed/noncanonical/extra JSON);
+  response/failure mismatch; failure-record mismatch; unavailable identity
+  loading; four constructor/loader invalid-phase cases; valid phase subsets
+  and independent wall-clock duration; charge/send-state matrix; raw-header
+  100/101 and line-byte boundaries including Latin-1; three repr/str/format/
+  f-string and pytest assertion redaction cases. Expected bytes and digests
+  use literals and hashlib independently, not just round trips.
+- Exchange additions: requested/identity mismatch constructor and canonical
+  loader; two NOT_SENT response/status/byte cases with both paths; bounded
+  whole-record repr; WITHHELD/SECRET_EXPOSURE result relationship; three
+  impossible-phase whole-exchange loading cases.
+- Simulation additions: three synthetic-marker fixture/step representation
+  cases; invalid script timing/provenance and elapsed-precedence checks.
+- Existing tests adjusted minimally:
+  - `test_transport_outcome_invariants`: booleans replaced by corresponding
+    enum states; all invalid-body/completeness/provenance checks preserved.
+  - `test_scripted_transport_success_and_safe_log`: SENT enum assertion replaces
+    true; logging/success/determinism assertions unchanged.
+  - `test_scripted_transport_failure_categories` (13 cases): false becomes
+    NOT_SENT; unknown failures become UNCERTAIN rather than the unsupportable
+    true claim. Every original failure-category path is retained.
+  - `test_simulated_adapter_failure_and_exhaustion`: failure value equality
+    replaces object identity, because the validated factory re-parses evidence;
+    failure/exhaustion/configuration behavior assertions retained.
+  - Adapter test import moves to exchange; no M1 test file changed.
+
+### Actual commands and verification
+
+All project commands ran locked, no-sync, offline. No provisioning/download.
+
+| Exact command | Exit | Actual output/result |
+| --- | ---: | --- |
+| `git status --short` | 0 | Two pre-existing modified docs and six untracked authorized Python files. |
+| `git branch --show-current` | 0 | `benchmark-harness-development` |
+| `uv --version` | 0 | uv 0.13.13 (Homebrew 2026-12-04 aarch64-apple-darwin) |
+| `uv run --locked --no-sync --offline python --version` | 0 | Python 3.14.7 |
+| `uv check --help >/dev/null` | 0 | Available; no output. |
+| `uv run --locked --no-sync --offline pytest -q tests/test_adapter.py -k 'test_r2_'` | 1 | Initial reproduction: 6 failed, 13 deselected in 0.06s. |
+| `uv run --locked --no-sync --offline ruff format src/model_benchmarks/adapter.py src/model_benchmarks/exchange.py src/model_benchmarks/simulation.py tests/test_adapter.py tests/test_exchange.py tests/test_simulation.py` | 0 | Three runs: 6 reformatted; then 6 unchanged; finally 1 reformatted, 5 unchanged. |
+| `uv run --locked --no-sync --offline pytest -q tests/test_adapter.py tests/test_exchange.py tests/test_simulation.py` | 1, then 0 | First 3 failed, 108 passed in 0.81s (pytest expanded raw fields despite repr=False); explicit equality fixed it; next 111 passed in 0.74s. |
+| `uv run --locked --no-sync --offline ruff check .` | 1, then 0 | Intermediate nested-if and unused-import findings fixed; final All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | 1, 1, then 0 | First 3 errors (reused timestamp loop variable, optional script state); next 3 errors (NotImplemented helper typing, reused state variable); corrected without suppression; final Success: no issues found in 19 source files. |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 1, 0, 0 | First optional script state error fixed; later runs All checks passed! Experimental warning only. |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | Final gate: 34 files already formatted. |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | Final gate: All checks passed! |
+| `uv run --locked --no-sync --offline mypy` | 0 | Final gate: Success: no issues found in 19 source files. |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | Final gate: All checks passed! Experimental warning only. |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | Final gate: 865 passed in 4.36s; no failed/skipped tests. |
+| `shasum uv.lock` | 0 | `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5  uv.lock` |
+| `git diff --quiet 3bda764 -- src/model_benchmarks/jsonio.py src/model_benchmarks/schema.py src/model_benchmarks/errors.py src/model_benchmarks/trial.py src/model_benchmarks/storage.py src/model_benchmarks/__init__.py tests/test_jsonio.py tests/test_jsonio_decimal.py tests/test_m1_independent.py tests/test_schema.py tests/test_smoke.py tests/test_storage.py tests/test_trial.py; echo $?` | 0 | Printed `0`: all specified M1 files unchanged. |
+| `git status --short --untracked-files=all` | 0 | Only two authorized modified docs and six authorized untracked Python files. |
+| `git diff --check` | 0 | No output. |
+| `ls -A results` | 0 | No output; empty. |
+
+- Integrity: `dependencies = []` and pyproject unchanged; uv.lock hash unchanged;
+  M1 files unchanged; results empty. Only the eight authorized paths changed.
+  No network/socket/DNS/TLS/API/credential access, candidate execution,
+  subprocess use in implementation/tests, sleeping, installs/downloads,
+  commits/push/merge, or branch changes. Routine test/type-check caches only.
+- Post-ledger rerun: the same five gate commands all exited 0 (34 formatted;
+  lint clean; mypy 19 files; ty clean; **865 passed in 4.21s**). The same
+  supplementary commands again confirmed the lock hash, M1 diff exit 0,
+  authorized-only status, diff-check exit 0, and empty results.
+- Remaining items: known-secret scanning/withholding decisions and real HTTPS
+  remain M2b-2/M2c; raw attributes deliberately remain accessible and explicit
+  serialization is not redaction. Wall-clock duration is not forced to equal
+  monotonic elapsed; backwards wall timestamps remain rejected. M2b-2 must
+  resolve authoritative-clock/tolerance policy or seek vocabulary authorization
+  for a finding. The 13-member vocabulary is unchanged. Existing A7 DNS-worker
+  and certificate/SSL-shutdown decisions remain open. No new architecture-policy
+  decision was needed for this correction.
+- Recommended next action: independent focused verification and orchestrator
+  review; do not start M2b-2 or checkpoint/commit without authorization.
+
+### Orchestrator acceptance after MB-M2B-001B-R2
+
+- M2b-1b / MB-M2B-001B and MB-M2B-001B-R2 are **COMPLETE** by
+  orchestrator decision. The withdrawn first acceptance, its notes (a)–(d),
+  and the 827-passed evidence remain preserved above.
+- Accepted by orchestrator after MB-M2B-001B-R2. Orchestrator reviewed the actual code and regression tests and independently reran the gate: ruff format (34 files), ruff check, mypy (19 files) and uv check (ty 1.4.0) all exit 0; pytest 865 passed. uv.lock d2ffc7ee… unchanged; dependencies = []; M1 files unchanged; results/ empty; only authorized files changed; ExchangeFinding still 13 members. Separate tester NOT REQUIRED for this foundation layer (no live I/O); tester verification is planned at the M2d boundary. Awaiting user checkpoint commit.
+- Accepted non-blocking notes for M2b-2, additional to the earlier notes
+  (a)–(d) from the first acceptance:
+  - (a) The received-header bound assumes the separator ": " plus CRLF
+    (name + value + 4 ≤ 65,536). A wire line without a space after the colon,
+    at exactly 65,536 bytes, would be rejected by 1 byte, and obs-fold
+    continuation lines are not modelled. transport.py must measure the
+    actual wire line against the http.client limit.
+  - (b) Wall-clock versus monotonic elapsed reconciliation remains open for
+    M2b-2 (which clock is authoritative, the tolerance, and any finding code,
+    which would need an authorized vocabulary change).
+  - (c) `AdapterResult` equality and construction reparse the full exchange;
+    the cost is acceptable at current sizes.
+- Accepted next action: user checkpoint commit, then resolve the A7
+  DNS-worker bound, the certificate-production decision and the real-socket
+  SSL shutdown evidence before M2b-2. M2b-2 stays PENDING.
