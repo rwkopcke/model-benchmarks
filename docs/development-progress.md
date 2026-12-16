@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix; M2c and later PENDING; standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 COMPLETE (request side only; invocation/normalization pending M2c-2/3), accepted by orchestrator; next M2c-2 (response normalization); standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1282,7 +1282,8 @@ or live validation is authorized here.
 | M2b-2c-2 | senior-coder | COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3) | Accepted by orchestrator under MB-M2-AUTONOMOUS-001; independent tester verification deferred to the combined boundary after M2b-2c-3. |
 | M2b-2c-3 (`MB-M2B-002C-003`) | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Accepted by orchestrator after tester section-C PASS and non-blocking float-equality correction; historical findings and corrections preserved below. |
 | M2b-2c | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Combined milestone accepted by orchestrator; force-close buffered-read limitation accepted under N14 and recommended for external boundary review. |
-| M2c | senior-coder | PENDING | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. |
+| M2c | senior-coder | IN PROGRESS | OpenRouter adapter and fixtures; depends on M2b-1a/1b/2. M2c-1 accepted; M2c-2/3 pending. |
+| M2c-1 (`MB-M2C-001`) | senior-coder | COMPLETE (request side only; invocation/normalization pending M2c-2/3) | Accepted by orchestrator; independent tester verification deferred to M2d. Next: M2c-2 (response normalization). |
 | M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
 | M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
 
@@ -3808,3 +3809,156 @@ external calls, candidate execution, branch changes or commits.
 ### Next action
 
 M2c (OpenRouter adapter).
+
+## Task record: MB-M2C-001 — M2c-1 OpenRouter request side
+
+- Status: **COMPLETE (request side only; invocation/normalization pending M2c-2/3)**;
+  accepted by orchestrator. Original submission status: READY FOR VERIFICATION;
+  acceptance evidence is recorded below.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; override
+  none; runtime model not verified.
+- Authorization: MB-M2-AUTONOMOUS-001, bounded M2c-1 delegation. No delegation.
+- Starting state reverified: `benchmark-harness-development`, checkpoint
+  `cb725d5` (accepted M2b-2c); clean tree; Python 3.14.7; uv 0.13.13;
+  `dependencies = []`; empty results/. Baseline pytest: **1490 passed in 19.94 s**.
+  Lock SHA-1 `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5` unchanged.
+- Files: new `src/model_benchmarks/openrouter.py`, new
+  `tests/test_openrouter_request.py`; documentation only in
+  `docs/architecture.md` and this ledger. Existing modules/tests untouched.
+- Implementation: strict full nested allowlist, N2/N3/N4/N17 guards, frozen
+  explicit model authorization and copied alias map, canonical request bytes,
+  actual 1 MiB check, fixed safe error paths/categories, package-version headers,
+  requested configuration and request evidence. No model ids approved in code.
+- Public hand-off: `OpenRouterAdapter.prepare_request(ModelRequest)` returns
+  frozen `PreparedRequest(transport_request, requested, request)` in existing
+  TransportRequest / ExchangeRequested / ExchangeRequest shapes. `invoke()` is
+  a fixed NotImplementedError stub, structurally satisfying ModelAdapter but
+  not implementing transport/credential integration. Constructor dependencies
+  are required injections and never read/called during validation/preparation.
+- Interface decisions: exact int output/seed/budget; reject bool sampling;
+  caller exclude=false allowed only with one selected reasoning effort/budget,
+  true rejected; empty/exclude-only reasoning rejected (N17 "either"). Explicit
+  data_collection=allow / zdr=false permitted, never inferred. Provider defaults
+  materialized; immutable slug tuples accepted as frozen JSON lists. Requested
+  parameters preserve original caller settings, routing preserves effective
+  provider defaults. Existing evidence's 256-character model bound is enforced
+  before credentials. Alias keys must be approved requested ids; reported
+  targets use common credential/control guards plus UTF-8/256-character bounds,
+  not the requested grammar, and do not authorize outbound requests.
+- Headers: transport generates Host/Content-Length; supplied headers omit them,
+  request evidence includes them, Authorization/attribution headers absent.
+  Version resolved through installed package metadata once at import; pure
+  builders perform no metadata/file/environment lookup. Existing transport's
+  separately pinned 0.1.0 is compatible now (pure compatibility test), but a
+  future package-version change requires an authorized transport correction.
+- Tests: **309 new request cases**, independently literal prohibited fields,
+  all routing controls/privacy overrides, all effort values and numerical
+  boundaries/invalid types, router denylist and eight variant suffixes,
+  malformed/unknown model and nested keys, alias freezing and no request escape,
+  minimal/maximal golden bytes, 1 MiB and +1 actual UTF-8/escaped boundaries,
+  exact headers and existing transport compatibility, secret-marker-safe
+  diagnostics, validation/model/size precedence, dependency-call zero assertions
+  for every rejection and successful preparation. Invalid immutable-schema
+  values (e.g. NaN/empty id) also use deliberately mutated test records to reach
+  adapter guards. No mutation of independent acceptance tests.
+
+### Actual commands and implementation verification
+
+All commands used the project root. Gate commands ran individually; all final
+gate commands exited **0**:
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 46 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed |
+| `uv run --locked --no-sync --offline mypy` | 0 | No issues in 30 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | 1799 passed in 20.19 s; 0 failed/skipped/unexecuted |
+
+Preflight/diagnostic commands (exit 0): `git status --short --untracked-files=all`
+(initially empty); `git branch --show-current` (benchmark-harness-development);
+`git rev-parse --short HEAD` (cb725d5); `shasum uv.lock` (hash above);
+`ls -A results` (empty); `uv --version` (0.13.13);
+`uv run --locked --no-sync --offline python --version` (3.14.7);
+`uv check --help >/dev/null` (supported);
+`uv run --locked --no-sync --offline ruff --version` (0.17.7);
+`uv run --locked --no-sync --offline mypy --version` (2.4.1).
+The baseline used the exact full pytest command above (exit 0, 1490 passed).
+
+Intermediate verification, preserved rather than inferred from final results:
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/openrouter.py tests/test_openrouter_request.py`
+  ran twice, exit 0 (2 formatted, then 1 formatted/1 unchanged).
+- `uv run --locked --no-sync --offline ruff check src/model_benchmarks/openrouter.py tests/test_openrouter_request.py`
+  initially exit 1 (import order and long golden literal), then exit 0 after
+  corrections within the new test. No functional defect hidden by the correction.
+- `uv run --locked --no-sync --offline pytest -q tests/test_openrouter_request.py`
+  initially exit 1 (**1 failed, 283 passed**): a test assumed a substring
+  credential-pattern defence, while the accepted helper matches prefixes only.
+  Corrected test to exercise the actual shared prefix rule; no new substring
+  credential policy added. Subsequent focused run exit 0 (**308 passed**) before
+  the final surrogate-alias regression was added; final full suite includes it.
+- Intermediate `uv run --locked --no-sync --offline mypy`: exit 0, 30 files.
+  Intermediate `uv check --locked --no-sync --offline --ty-version 1.4.0`:
+  exit 1 (test assignment to a read-only Mapping; mypy ignore not honored by ty).
+  Replaced the test's static ignore with an Any-typed runtime mutation attempt;
+  both final independent type checks pass. No production suppression added.
+- Read-only `tail -30 docs/architecture.md`,
+  `tail -65 docs/development-progress.md`, `git diff --stat`: exit 0.
+
+Integrity checks: `git diff --check` clean; `shasum uv.lock` unchanged;
+`ls -A results` empty; `git status --short --untracked-files=all` limited to the
+four authorized files; `git diff --exit-code -- pyproject.toml uv.lock src/model_benchmarks/adapter.py src/model_benchmarks/exchange.py src/model_benchmarks/transport.py src/model_benchmarks/credentials.py src/model_benchmarks/simulation.py`
+empty (exit 0). No installation, sync, download, external/API/real-DNS request,
+real credential access, candidate execution, branch change, commit or push.
+The required full pre-existing suite exercises its already-approved synthetic
+loopback HTTPS tests; the new request tests use no sockets at all.
+
+Historical submission next action (superseded by acceptance below):
+orchestrator review/independent verification of M2c-1, then
+separately assigned M2c-2 and M2c-3. Response normalization, decoded/escaped
+known-secret scanning, credential loading, invocation, TransportOutcome mapping,
+complete exchange assembly and F01–F38 integration fixtures are **not implemented**.
+Prepared evidence is transient and must undergo M2c-3 containment before
+publication. Live provider uncertainties and runtime identity remain unverified.
+
+### Orchestrator acceptance — MB-M2C-001
+
+Status: **COMPLETE (request side only; invocation/normalization pending M2c-2/3)**.
+The following review and verification evidence was supplied by the orchestrator,
+not independently rerun by the acceptance-note editor.
+
+The orchestrator reviewed openrouter.py:
+- allowlist rejection at every level, without echoing caller keys;
+- the N2/N4/N17/N3 guards;
+- the order: configuration → model guard → body/size, with no credential or transport access;
+- canonical body with explicit provider defaults;
+- header set without attribution headers.
+
+It reran the gate:
+- format: 46 files;
+- ruff: exit 0;
+- mypy: 30 files;
+- ty: exit 0;
+- pytest: 1799 passed.
+
+Also confirmed:
+- uv.lock unchanged;
+- results/ empty;
+- only the 4 authorized files changed.
+
+Independent tester verification is deferred to M2d (the M2c boundary).
+
+Non-blocking notes:
+- The User-Agent version is read from package metadata at import, while transport.py hard-codes 0.1.0. They agree now; a version bump requires an authorized transport update (a mismatch fails loudly, not silently).
+- The reasoning-object interpretation (exactly one of effort/max_tokens) is conservative local policy.
+
+Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001.
+
+Acceptance-note editor: senior-coder, configured `openai-direct/gpt-6.1-sol`,
+override none, runtime model not verified. Ledger-only edit; history preserved.
+Verification for this edit: `git diff --check`, exit 0, clean. No other commands
+or verification gate reruns performed for this acceptance update.
+
+### Next action
+
+M2c-2 (response normalization).
