@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 and MB-M2C-002 COMPLETE, accepted by orchestrator (staged request/normalization scope preserved below); MB-M2C-003 COMPLETE (scripted integration; no live evidence), correction 1 accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e PENDING, requiring separate user authorization of live items, model, budget, output location and privacy-page confirmation. Standing authorization through M2d exhausted (MB-M2-AUTONOMOUS-001); next user review and M2e authorization decision. |
+| M2 | COMPLETE | M2a–M2d accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e / MB-M2E-001 COMPLETE — PASS (controlled OpenRouter live validation). Detailed historical checkpoints are preserved below. The standing autonomy extension through M2e is exhausted; M3+ remain PENDING and require new user authorization. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1287,7 +1287,7 @@ or live validation is authorized here.
 | M2c-2 (`MB-M2C-002`) | senior-coder | COMPLETE (pure response normalization; invoke integration pending M2c-3) | Accepted by orchestrator; independent verification deferred to M2d. Next: M2c-3. |
 | M2c-3 (`MB-M2C-003`) | senior-coder | COMPLETE (scripted integration; no live evidence) | Correction 1 accepted by orchestrator after independent M2d re-verification PASS; history preserved below. |
 | M2d (`MB-M2D-001`) | tester | COMPLETE | Independent verification PASS for areas 1–9, no remaining findings; accepted by orchestrator; 201 documentation-derived tests. |
-| M2e | To be assigned by orchestrator | PENDING | Requires separate user authorization of live items, model, budget, output location and privacy-page confirmation; no live validation authorized. |
+| M2e (`MB-M2E-001`) | Phase B senior-coder; Phase C tester; Phase D orchestrator | COMPLETE — PASS | User-approved controlled OpenRouter live validation; one attempt; pre-live checkpoint `b83d017`. M3+ remain unauthorized. |
 
 ## Task record: MB-M2B-000
 
@@ -4520,15 +4520,22 @@ not rerun them for this ledger-only acceptance update.
 | `uv check --locked --no-sync --offline --ty-version 1.4.0` | exit 0 |
 | `uv run --locked --no-sync --offline pytest -q` | **2486 passed** |
 
-The orchestrator confirms protected modules, `conftest.py`, `uv.lock` and
-`pyproject.toml` unchanged; `results/` empty. All LIVE items in
-`docs/providers/openrouter.md` remain unverified; **there is no real-service
-evidence**. M2e remains PENDING and requires separate user authorization of live
-items, model, budget, output location and privacy-page confirmation.
+At M2d closeout, the orchestrator confirmed protected modules, `conftest.py`,
+`uv.lock` and `pyproject.toml` unchanged; `results/` empty. All LIVE items in
+`docs/providers/openrouter.md` then remained unverified; **there was no
+real-service evidence**. M2e then remained PENDING and required separate user
+authorization. M2e was subsequently authorized and completed; its narrow live
+evidence is recorded below and does not verify the remaining LIVE items.
 
 ### Final acceptance and authorization boundary
 
-Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001. The standing authorization scope (through M2d) is exhausted. M2e and later require new user authorization. External source review recommended at this boundary (M2b-2c force-close limitation; M2c N16 containment design).
+Historical M2d boundary: local checkpoint by the orchestrator under
+MB-M2-AUTONOMOUS-001. The then-standing authorization scope (through M2d) was
+exhausted, and M2e and later required new user authorization. M2e subsequently
+received separate user authorization and is now COMPLETE — PASS. The standing
+autonomy extension through M2e is exhausted; M3+ require new user authorization.
+External source review was recommended at the M2d boundary (M2b-2c force-close
+limitation; M2c N16 containment design).
 
 Acceptance-note editor: senior-coder; configured `openai-direct/gpt-6.1-sol`;
 override none; runtime model not verified. Only `docs/development-progress.md`
@@ -4537,4 +4544,132 @@ exit 0, clean. No implementation gate reruns or commits for this update.
 
 ### Next action
 
-User review and M2e authorization decision.
+Historical M2d next action (superseded): user review and M2e authorization
+decision. M2e is now COMPLETE — PASS; the current next action is recorded below.
+
+## MB-M2E-001 — controlled OpenRouter live validation
+
+Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrator.
+
+### Phase A — public preflight
+
+- Preflight ran 2026-12-17T03:08–03:20Z and was rechecked at 2026-12-17T16:19Z
+  immediately before live execution; results were unchanged.
+- Sources:
+  [model endpoints](https://openrouter.ai/api/v1/models/mistralai/mistral-small-3.2-24b-instruct/endpoints)
+  and [ZDR endpoints](https://openrouter.ai/api/v1/endpoints/zdr); OpenRouter
+  docs `api/reference/parameters`, chat-completion API reference,
+  `guides/routing/provider-selection`, `guides/features/zdr`,
+  `guides/privacy/provider-logging`, `guides/overview/auth/byok`,
+  `guides/routing/private-endpoints`, and `api/reference/limits`. Details are in
+  `docs/live-validation-m2e.md`.
+- Findings: model available; `parasail/bf16` listed (status 0) and present in
+  the ZDR endpoint list with `safety_retention false` (strict ZDR);
+  `temperature` and `max_tokens` supported, `max_completion_tokens` 32768 ≥ 16;
+  public API accepts `max_completion_tokens` (`max_tokens` is documented as a
+  deprecated alias, with no contradiction); `require_parameters`,
+  `allow_fallbacks`, `data_collection`, `zdr`, and `only` semantics confirmed;
+  slug compatible with the adapter; pricing $0.09/M input and $0.30/M output,
+  unchanged from expectation.
+- Item 9 (BYOK/private endpoints) was not determinable from public data. The
+  user confirmed on 2026-12-17 that the account has no BYOK key and no private
+  endpoint; runtime mitigation was `usage.is_byok` (observed false).
+
+### Phase B — implementation and correction
+
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; override
+  none; runtime model not verified; session `ses_d7dee889bffeeeF2OouQWxlFor`.
+- Added `src/model_benchmarks/live_validation.py`: explicit runner with frozen
+  config, environment/state checks, credential load, durable pre-submission
+  record, single invoke, §8 criteria, stop rules, conservative budget of $0.10
+  total / $0.01 per-attempt ceiling, exclusive 0600/0700 evidence, and exit codes
+  0/2/3/4.
+- Added `src/model_benchmarks/live_supervisor.py`: outer bound 630 s = deadline
+  target 600 + grace 2 + 28 margin; process-group SIGTERM → 5 s → SIGKILL;
+  SIGTERM/SIGINT/SIGHUP handled; exit 5.
+- Added `tests/test_live_validation.py`, `tests/test_live_supervisor.py`, and
+  `docs/live-validation-m2e.md`. The on-disk layout is M2e operational evidence,
+  not a new record contract; no schema version changed.
+- Correction 1 (same session) fixed three tester-found blocking defects:
+  invalid supplied token accounting could pass as success; tampered budget
+  evidence did not block restart; SIGTERM to the supervisor could orphan the
+  child.
+
+### Phase C — independent verification and gate
+
+- Agent: tester; configured model `openai-direct/gpt-6.1-terra`; override none;
+  runtime model not verified; session `ses_d7b7f23e0ffe2eg7ejdex13TZT`.
+- Initial verdict: **FAIL** (three blocking defects; 6 failed / 2630 passed).
+  Re-verification: **PASS**. Independent tests: `tests/test_m2e_independent.py`,
+  17 cases.
+- Orchestrator gate rerun:
+
+  | Exact command | Actual result |
+  | --- | --- |
+  | `uv run --locked --no-sync --offline ruff format --check .` | PASS, 57 files |
+  | `uv run --locked --no-sync --offline ruff check .` | PASS |
+  | `uv run --locked --no-sync --offline mypy` | PASS, 38 files |
+  | `uv check --locked --no-sync --offline --ty-version 1.4.0` | PASS |
+  | `uv run --locked --no-sync --offline pytest -q` | **2695 passed** |
+
+- Pre-live checkpoint: `b83d017` (includes `MB-M2E-001.md`). Credential-pattern
+  scan matches were synthetic test strings only.
+
+### Phase D — live execution
+
+- Executed by orchestrator at 2026-12-17T16:19:42Z. Pre-checks passed: branch
+  and checkpoint `b83d017` clean; credential file 0600 owner-only (contents never
+  displayed); `results/` git-ignored; no prior attempts; no
+  `SSL_CERT_FILE`/`SSL_CERT_DIR`/`SSLKEYLOGFILE`/proxy environment variables;
+  default SSL context `CERT_REQUIRED` with `check_hostname`, keylog None; frozen
+  body and configuration fingerprint
+  `69ae6b6f8bcb80e4f2e6776ebdebccd51cd4d277507fe8c9f438cc77538e1ef2`
+  unchanged.
+- Command:
+
+  ```sh
+  uv run --locked --no-sync --offline python -m model_benchmarks.live_supervisor --execute-live --attempt 1
+  ```
+
+  Exit 0: `M2e attempt 1: success; stop`. Attempts used: 1 of 3.
+- Requested `mistralai/mistral-small-3.2-24b-instruct` via `parasail/bf16`.
+  Reported model was the exact same model, reported provider Parasail, and a
+  generation ID was supplied.
+- HTTP 200; fidelity exact; classification COMPLETED; normalized answer exactly
+  `OK`; findings none.
+- Tokens (all reported): input 8, output 2, cached 0, reasoning 0. `is_byok`
+  false.
+- Reported cost: $0.00000132 (exact Decimal; equals 8 × $0.09/M + 2 × $0.30/M).
+  Accounted spend $0.00000132; remaining authorization $0.09999868.
+- Adapter-measured elapsed: 3.815591375 s. DNS phase ended at approximately
+  3.12 s offset (most of the elapsed time); headers at approximately 3.81 s.
+  Wall clock approximately 4 s.
+- Evidence: `results/live-validation/m2e/attempt-1/exchange.json` (SHA-256
+  `d3bffe648250ccaf09e9168ef21f684650231ef88691ab30dc0ffbe40e6afec4`); strict
+  reload round-trip identical; all 20 runner criteria passed; orchestrator scan
+  found no credential patterns in `results/`; request evidence contained no
+  authorization header. Evidence is git-ignored and not committed.
+
+### Limitations and unresolved items
+
+- Provider-reported identity is not independently verified runtime identity;
+  reported cost is not reconciled billing (the user may compare it with the
+  OpenRouter Activity dashboard); a successful exchange does not establish
+  provider retention compliance.
+- Live error behaviours (auth, budget, privacy, rate-limit, timeout) remain
+  unverified live by design.
+- The transport deadline is a target, not a hard bound. The M2e supervisor is a
+  temporary outer bound and cannot handle its own SIGKILL.
+- Deferred M5 requirement (verbatim): "Before unattended comparative benchmark
+  campaigns, establish independently enforceable outer execution deadlines and
+  safe recovery for provider invocations."
+- Delegation costs are unavailable; agent runtime models were not verified.
+
+### Closeout and current next action
+
+- Closeout agent: junior-coder; configured model
+  `openrouter-direct/amazon/ergo-1.0`; override none; runtime model not
+  verified. Documentation-only ledger update; no functional gate run and no
+  commit.
+- M2e is **COMPLETE — PASS**. The standing autonomy extension ended with M2e.
+  Next action: none authorized; M3 and later require new user authorization.
