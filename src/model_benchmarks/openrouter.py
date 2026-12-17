@@ -4,7 +4,6 @@ The injected dependencies are stored, never consulted during preparation.
 Only an explicit frozen model allowlist authorizes requested model identities.
 """
 
-import json
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -594,7 +593,20 @@ _RESPONSE_HEADERS: Final = frozenset(
         "x-ratelimit-reset",
     }
 )
-_JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+_JSON_ESCAPE = re.compile(
+    r"\\u([dD][89aAbB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})"
+    r'|\\u([0-9a-fA-F]{4})|\\(["\\/bfnrt])'
+)
+_SIMPLE_ESCAPES: Final = {
+    '"': '"',
+    "\\": "\\",
+    "/": "/",
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+}
 _ERROR_TYPES: Final = frozenset({"refusal", "content_policy_violation"})
 # This is the only budget-source enum actually named in the frozen reference.
 _BUDGET_SOURCES: Final = frozenset({"openrouter_in_flight_budget"})
@@ -652,17 +664,55 @@ def _secret_in(value: object, secret: bytes) -> bool:
     return False
 
 
-def _escaped_secret_in_invalid_json(body: bytes, secret: bytes) -> bool:
-    """Contain escaped strings even when strict parsing failed (e.g. duplicates).
+def _decode_json_escapes_lenient(text: str) -> str:
+    """Scan-only, single-pass decoding, independent of JSON string boundaries.
 
-    This fallback decodes string tokens only, never numbers or provider objects;
-    it does not make malformed JSON acceptable to normalization.
+    Valid escapes decode even in unterminated strings or malformed documents.
+    Unknown/incomplete escapes remain unchanged. Pair surrogates before lone
+    code units; _secret_in uses surrogatepass for the latter. Never parse values
+    or make invalid JSON acceptable, and never recursively unescape output.
     """
-    for match in _JSON_STRING.finditer(body.decode("utf-8", errors="replace")):
-        with suppress(ValueError):
-            if _secret_in(json.loads(match.group()), secret):
-                return True
-    return False
+
+    def decoded(match: re.Match[str]) -> str:
+        high, low, code, simple = match.groups()
+        if high is not None:
+            return chr(
+                0x10000 + ((int(high, 16) - 0xD800) << 10) + int(low, 16) - 0xDC00
+            )
+        if code is not None:
+            return chr(int(code, 16))
+        return _SIMPLE_ESCAPES[simple]
+
+    return _JSON_ESCAPE.sub(decoded, text)
+
+
+def _escaped_secret_in_invalid_json(body: bytes, secret: bytes) -> bool:
+    """Contain escaped secrets across the whole body, even with no closing quote."""
+    return _secret_in(
+        _decode_json_escapes_lenient(body.decode("utf-8", errors="replace")), secret
+    )
+
+
+def _response_exposes_secret(
+    body: bytes,
+    headers: Sequence[tuple[str, str]],
+    secret: bytes,
+) -> bool:
+    """Common retention barrier for every response path, including failures.
+
+    Header escape decoding is conservative scan-only containment, not HTTP
+    interpretation. Even unretained headers participate before filtering.
+    """
+    return (
+        _secret_in(body, secret)
+        or _secret_in(headers, secret)
+        or _escaped_secret_in_invalid_json(body, secret)
+        or any(
+            _secret_in(_decode_json_escapes_lenient(text), secret)
+            for pair in headers
+            for text in pair
+        )
+    )
 
 
 def _count(value: object) -> int | None:
@@ -1066,11 +1116,10 @@ def _invocation_evidence(
         parsed: object = None
         with suppress(RecordError):
             parsed = loads_strict(outcome.body, parse_float_decimal=True)
-        withheld = withheld or _secret_in(
-            [outcome.body, outcome.headers, parsed], secret
+        withheld = withheld or _response_exposes_secret(
+            outcome.body, outcome.headers, secret
         )
-        if not withheld:
-            withheld = _escaped_secret_in_invalid_json(outcome.body, secret)
+        withheld = withheld or _secret_in(parsed, secret)
         if withheld:
             category = FailureCategory.SECRET_EXPOSURE
         else:
@@ -1127,7 +1176,7 @@ def normalize_response(
         raise RecordError("unsafe requested identity", "requested_model")
     alias_map = {} if aliases is None else aliases
     empty_identity = compare_identity(requested_model, None, aliases=alias_map)
-    exposed = _secret_in(body, known_secret) or _secret_in(headers, known_secret)
+    exposed = _response_exposes_secret(body, headers, known_secret)
     parsed: object = None
     if not exposed:
         with suppress(RecordError):
@@ -1138,11 +1187,7 @@ def normalize_response(
                 if status == 200
                 else MAX_ERROR_BODY_BYTES,
             )
-        exposed = (
-            _secret_in(parsed, known_secret)
-            if parsed is not None
-            else _escaped_secret_in_invalid_json(body, known_secret)
-        )
+        exposed = _secret_in(parsed, known_secret)
 
     findings: set[ExchangeFinding] = set()
     data = _mapping(parsed) if not exposed else {}

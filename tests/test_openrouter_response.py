@@ -17,11 +17,101 @@ from model_benchmarks.adapter import FailureCategory as Failure
 from model_benchmarks.adapter import ResponseClassification as Classification
 from model_benchmarks.errors import RecordError
 from model_benchmarks.exchange import NormalizedInput
-from model_benchmarks.openrouter import ResponseNormalization, normalize_response
+from model_benchmarks.openrouter import (
+    ResponseNormalization,
+    _decode_json_escapes_lenient,
+    normalize_response,
+)
 from model_benchmarks.schema import MeasurementStatus, Unit
 
 FIXTURES = Path(__file__).parent / "fixtures" / "openrouter"
 SECRET = b"synthetic-only-token-0123456789"
+
+
+def malformed_secret_bodies() -> list[bytes]:
+    escaped = "".join(
+        f"\\u{byte:04X}" if index % 2 else f"\\u{byte:04x}"
+        for index, byte in enumerate(SECRET)
+    ).encode()
+    return [
+        b'{"content":"\\u0073' + SECRET[1:],
+        b'{"content":"\\u0073' + SECRET[1:] + b" trailing",
+        b'{"content":"' + SECRET[:-1] + b"\\u0039",
+        b'{"content":"' + escaped,
+        b'{"content":"' + escaped + b"\\u00",
+        b'{"content":"' + escaped + b"\\",
+        b'{"content":"' + SECRET[:10] + b"\\u006f" + SECRET[11:],
+        b"not-json\\n" + escaped,
+        b'{"content":"\\uD800\\uD83D\\uDe00' + escaped + b"\\udfff",
+    ]
+
+
+@pytest.mark.parametrize("raw", malformed_secret_bodies())
+@pytest.mark.parametrize("status,complete", [(200, True), (200, False), (401, True)])
+def test_unterminated_escaped_secret_is_withheld(
+    raw: bytes, status: int, complete: bool
+) -> None:
+    assert SECRET not in raw
+    result = normalize(raw, status=status, body_complete=complete)
+    assert_withheld(result)
+    assert SECRET.decode() not in repr(dataclasses.asdict(result))
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        (r"\"\\\/\b\f\n\r\t", '"\\/\b\f\n\r\t'),
+        (r"\uD83D\uDe00", "😀"),
+        (r"\ud800", "\ud800"),
+        (r"\uDFFF", "\udfff"),
+        (r"\ud800\uD83D\uDe00", "\ud800😀"),
+        (r"\u006A\u006b", "jk"),
+        (r"\u00", r"\u00"),
+        ("\\", "\\"),
+        (r"\q", r"\q"),
+        (r"\\u0073", r"\u0073"),  # One pass, never recursively unescape output.
+        ('"unterminated\\u0073', '"unterminateds'),
+    ],
+)
+def test_lenient_decoder_complete_escape_repertoire(raw: str, expected: str) -> None:
+    assert _decode_json_escapes_lenient(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "escaped,secret",
+    [
+        (b"\\uD83D\\uDe00", "😀".encode()),
+        (b"\\ud800", "\ud800".encode("utf-8", errors="surrogatepass")),
+        (b"synthetic\\/only-token-0123456789", b"synthetic/only-token-0123456789"),
+    ],
+)
+def test_scan_handles_pairs_lone_surrogates_and_slash(
+    escaped: bytes, secret: bytes
+) -> None:
+    result = normalize(b'{"content":"' + escaped, known_secret=secret)
+    assert_withheld(result)
+    assert secret not in repr(dataclasses.asdict(result)).encode(
+        "utf-8", errors="surrogatepass"
+    )
+
+
+@pytest.mark.parametrize("status", [200, 401])
+def test_escaped_header_secret_uses_same_scan(status: int) -> None:
+    value = "\\u0073" + SECRET[1:].decode() + "\\u00"
+    result = normalize(status=status, headers=(("X-RateLimit-Remaining", value),))
+    assert_withheld(result)
+
+
+def test_malformed_lookalike_not_withheld_or_accepted() -> None:
+    result = normalize(b'{"content":"sk-or-v1-not-the-known-secret\\u00')
+    assert_failure(result, Failure.PROTOCOL_ERROR)
+    assert not result.withhold_body
+
+
+def test_incomplete_escape_does_not_invent_missing_secret_bytes() -> None:
+    result = normalize(b'{"content":"' + SECRET[:-1] + b"\\u003")
+    assert_failure(result, Failure.PROTOCOL_ERROR)
+    assert not result.withhold_body
 
 
 def fixture(name: str) -> bytes:

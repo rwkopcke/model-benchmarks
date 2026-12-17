@@ -1614,3 +1614,41 @@ provider billing/identity verification or hard-deadline guarantee is introduced.
 The existing User-Agent version coordination and conservative budget-source
 vocabulary remain non-blocking M2d/LIVE review items. Independent M2d verification
 and orchestrator acceptance remain pending.
+
+#### MB-M2C-003 correction 1 — unterminated escaped-secret containment
+
+Status: **READY FOR VERIFICATION**; M2c correction 1 pending re-verification.
+The earlier implementation acceptance is recorded in the ledger; M2d found a
+blocking N16 defect before independent acceptance. An escaped known secret in
+an unterminated JSON string was retained as TRUNCATED evidence. Both independent
+reproductions failed before correction. The invalid-JSON fallback matched only
+complete quoted string tokens, so it never decoded an unterminated final token.
+Malformed complete 200/error bodies had the same blind spot.
+
+The fallback now uses a total, scan-only, whole-text JSON-escape decoder,
+independent of quote/string boundaries. It decodes all simple JSON escapes and
+mixed-case hexadecimal Unicode escapes, combines valid surrogate pairs, and
+preserves lone surrogates for surrogatepass byte scanning. Unknown/incomplete
+escapes remain verbatim; decoding is one pass, never recursively interpreting
+its output. Invalid UTF-8 is replacement-decoded only for this additional scan;
+raw bytes are still scanned. No decoder output is accepted as parsed JSON or
+published in evidence; strict Decimal parsing remains the sole acceptance path.
+
+A shared `_response_exposes_secret` barrier scans raw and leniently decoded
+whole-body text, plus all incoming header names/values before filtering. Header
+escape decoding is intentionally conservative containment, not a claim that
+HTTP header values are JSON. Successful HTTP/error responses and every transport
+failure use this barrier, including INCOMPLETE_BODY and RESPONSE_TOO_LARGE
+prefixes. Status-less outcomes cannot contain body bytes under TransportOutcome
+validation, but their headers use the same barrier. Transport SECRET_EXPOSURE
+already has no retained body/headers and remains withheld. Existing parsed-value,
+joined-answer and final-record scans remain in place.
+
+Any hit requires SECRET_EXPOSURE, WITHHELD, no retained body/headers/answer and
+the actual observed received length. Regressions cover unterminated strings,
+Unicode escapes ending exactly at EOF, incomplete trailing escapes after a
+complete encoded secret, mixed hex case, slash escapes, split escaped fragments,
+surrogate pairs/lone surrogates, malformed/error/truncated/oversize outcomes and
+status-less headers. Partial secrets are not completed by guesswork; answers
+merely resembling key patterns remain permitted. The independent tester file
+and conftest are unchanged; full verification results are recorded in the ledger.

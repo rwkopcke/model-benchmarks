@@ -70,6 +70,126 @@ FIXTURES = Path(__file__).parent / "fixtures" / "openrouter"
 SECRET = b"synthetic-only-token-0123456789"
 
 
+def unterminated_secret_bodies() -> list[bytes]:
+    escaped = "".join(
+        f"\\u{byte:04X}" if index % 2 else f"\\u{byte:04x}"
+        for index, byte in enumerate(SECRET)
+    ).encode()
+    return [
+        b'{"content":"\\u0073' + SECRET[1:],
+        b'{"content":"\\u0073' + SECRET[1:] + b" trailing",
+        b'{"content":"' + SECRET[:-1] + b"\\u0039",
+        b'{"content":"' + escaped,
+        b'{"content":"' + escaped + b"\\u00",
+        b'{"content":"' + escaped + b"\\",
+        b'{"content":"' + SECRET[:10] + b"\\u006f" + SECRET[11:],
+        b'\xff{"content":"\\uD800\\uD83D\\uDe00' + escaped + b"\\udfff",
+    ]
+
+
+@pytest.mark.parametrize("body", unterminated_secret_bodies())
+@pytest.mark.parametrize(
+    "status,category",
+    [
+        (200, None),
+        (401, None),
+        (200, TransportFailureCategory.INCOMPLETE_BODY),
+        (200, TransportFailureCategory.RESPONSE_TOO_LARGE),
+        (401, TransportFailureCategory.INCOMPLETE_BODY),
+    ],
+)
+def test_unterminated_escaped_secret_end_to_end(
+    body: bytes,
+    status: int,
+    category: TransportFailureCategory | None,
+) -> None:
+    assert SECRET not in body
+    outcome = ScriptedOutcome(
+        status=status,
+        body=body,
+        body_complete=category is None,
+        failure=None if category is None else TransportFailure(category=category),
+    )
+    adapter, transport, _, _ = setup(outcome)
+    result = adapter.invoke(request())
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.SECRET_EXPOSURE
+    record = load_exchange(result.exchange_record)
+    assert record.response.fidelity is Fidelity.WITHHELD
+    assert record.response.body is None
+    assert record.response.headers == ()
+    assert record.response.received_len == len(body)
+    assert result.response is None
+    assert record.identity.reported_model is None
+    assert ExchangeFinding.RESPONSE_BODY_WITHHELD in record.findings
+    assert len(transport.logs) == 1
+    assert_safe(result)
+    assert SECRET.decode() not in repr(dataclasses.asdict(result))
+
+
+def test_unterminated_escaped_slash_secret_end_to_end() -> None:
+    secret = b"synthetic/only-token-0123456789"
+    body = b'{"content":"synthetic\\/only-token-0123456789\\u00'
+    transport = ScriptedTransport(
+        [
+            ScriptStep(
+                expect=ExpectedRequest(
+                    method="POST",
+                    host="openrouter.ai",
+                    port=443,
+                    path="/api/v1/chat/completions",
+                ),
+                outcome=ScriptedOutcome(
+                    status=200,
+                    body=body,
+                    body_complete=False,
+                    failure=TransportFailure(
+                        category=TransportFailureCategory.INCOMPLETE_BODY
+                    ),
+                ),
+            )
+        ]
+    )
+    adapter, _, _, _ = setup(
+        transport=transport, credential_source=BearerCredential.from_token_bytes(secret)
+    )
+    result = adapter.invoke(request())
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.SECRET_EXPOSURE
+    record = load_exchange(result.exchange_record)
+    assert record.response.fidelity is Fidelity.WITHHELD
+    assert record.response.body is None
+    assert record.response.received_len == len(body)
+    assert secret not in result.exchange_record
+    assert secret.decode() not in repr(result)
+    assert secret.decode() not in repr(record)
+    assert len(transport.logs) == 1
+    assert_safe(result)
+
+
+@pytest.mark.parametrize("status", [None, 200, 401])
+def test_failed_outcome_escaped_header_secret_before_retention(
+    status: int | None,
+) -> None:
+    outcome = ScriptedOutcome(
+        status=status,
+        body_complete=False,
+        headers=(("X-RateLimit-Remaining", "\\u0073" + SECRET[1:].decode() + "\\"),),
+        failure=TransportFailure(category=TransportFailureCategory.INCOMPLETE_BODY),
+    )
+    adapter, transport, _, _ = setup(outcome)
+    result = adapter.invoke(request())
+    assert result.failure is not None
+    assert result.failure.category is FailureCategory.SECRET_EXPOSURE
+    record = load_exchange(result.exchange_record)
+    assert record.response.fidelity is Fidelity.WITHHELD
+    assert record.response.headers == ()
+    assert record.response.received_len == 0
+    assert record.response.status == status
+    assert len(transport.logs) == 1
+    assert_safe(result)
+
+
 def fixture(name: str) -> bytes:
     raw = (FIXTURES / name).read_bytes()
     if name.endswith(".hex"):

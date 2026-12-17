@@ -9,7 +9,7 @@
 | M0c | COMPLETE | MB-M0C-001 development environment configuration and approved design documentation. Accepted by orchestrator on user authorization in MB-M0D-002. |
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
-| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 COMPLETE (request side only; invocation/normalization pending M2c-2/3), accepted by orchestrator; MB-M2C-002 COMPLETE (pure response normalization; invoke integration pending M2c-3), accepted by orchestrator; MB-M2C-003 COMPLETE (scripted integration; no live evidence); M2c IMPLEMENTATION ACCEPTED; independent verification pending M2d; next M2d (tester independent verification of M2c); standing authorization through M2d accepted (MB-M2-AUTONOMOUS-001). |
+| M2 | IN PROGRESS | M2b-0, M2b-1a and M2b-1b COMPLETE (final checkpoint cded30a); M2b-2a accepted after external review, checkpoint 224b32c; M2b-2b accepted after R2/correction 1 and external acceptance, user checkpoint 3d7789b (1213-test baseline; simulated verification only); M2b-2c-1 COMPLETE (in-process test guard; not an OS sandbox), accepted by orchestrator including C1/C2, checkpoint b7fad32; M2b-2c-2 COMPLETE (loopback test infrastructure), checkpoint a7eb3a5; M2b-2c-3 and M2b-2c COMPLETE (real-loopback transport verification; not real-service evidence), accepted by orchestrator after tester section-C PASS and acceptance float fix, checkpoint cb725d5; MB-M2C-001 and MB-M2C-002 COMPLETE, accepted by orchestrator (staged request/normalization scope preserved below); MB-M2C-003 COMPLETE (scripted integration; no live evidence), correction 1 accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e PENDING, requiring separate user authorization of live items, model, budget, output location and privacy-page confirmation. Standing authorization through M2d exhausted (MB-M2-AUTONOMOUS-001); next user review and M2e authorization decision. |
 | M3 | PENDING | Independent B1 numerical acceptance suite. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
@@ -1282,12 +1282,12 @@ or live validation is authorized here.
 | M2b-2c-2 | senior-coder | COMPLETE (loopback test infrastructure; transport verification matrix pending M2b-2c-3) | Accepted by orchestrator under MB-M2-AUTONOMOUS-001; independent tester verification deferred to the combined boundary after M2b-2c-3. |
 | M2b-2c-3 (`MB-M2B-002C-003`) | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Accepted by orchestrator after tester section-C PASS and non-blocking float-equality correction; historical findings and corrections preserved below. |
 | M2b-2c | senior-coder | COMPLETE (real-loopback transport verification; not real-service evidence) | Combined milestone accepted by orchestrator; force-close buffered-read limitation accepted under N14 and recommended for external boundary review. |
-| M2c | senior-coder | IMPLEMENTATION ACCEPTED; independent verification pending M2d | OpenRouter adapter and fixtures accepted by orchestrator; not COMPLETE until M2d passes. |
+| M2c | senior-coder | COMPLETE (verified by M2d; no live evidence) | Orchestrator accepted correction 1 and independent M2d PASS; historical N16 finding and correction preserved below. |
 | M2c-1 (`MB-M2C-001`) | senior-coder | COMPLETE (request side only; invocation/normalization pending M2c-2/3) | Accepted by orchestrator; independent tester verification deferred to M2d. Next: M2c-2 (response normalization). |
 | M2c-2 (`MB-M2C-002`) | senior-coder | COMPLETE (pure response normalization; invoke integration pending M2c-3) | Accepted by orchestrator; independent verification deferred to M2d. Next: M2c-3. |
-| M2c-3 (`MB-M2C-003`) | senior-coder | COMPLETE (scripted integration; no live evidence) | Accepted by orchestrator; M2c independent verification pending M2d. |
-| M2d | tester | PENDING | Independent verification; depends on implementation readiness and explicit test-file scope. |
-| M2e | To be assigned by orchestrator | PENDING | Separately authorized controlled live validation after M2d/privacy confirmation; model, budget and output location unapproved. |
+| M2c-3 (`MB-M2C-003`) | senior-coder | COMPLETE (scripted integration; no live evidence) | Correction 1 accepted by orchestrator after independent M2d re-verification PASS; history preserved below. |
+| M2d (`MB-M2D-001`) | tester | COMPLETE | Independent verification PASS for areas 1–9, no remaining findings; accepted by orchestrator; 201 documentation-derived tests. |
+| M2e | To be assigned by orchestrator | PENDING | Requires separate user authorization of live items, model, budget, output location and privacy-page confirmation; no live validation authorized. |
 
 ## Task record: MB-M2B-000
 
@@ -4126,9 +4126,9 @@ M2c-3.
 
 ## MB-M2C-003 — M2c-3 OpenRouter invocation integration
 
-Status: **COMPLETE (scripted integration; no live evidence)**. Accepted by
-orchestrator; M2c implementation accepted, independent verification pending M2d.
-Original submission and verification history follows.
+Status: **COMPLETE (scripted integration; no live evidence)**; correction 1
+accepted by orchestrator after M2d independent re-verification PASS. Original
+submission, N16 finding, correction and acceptance history are preserved below.
 
 - Agent: senior-coder; configured GPT-6.1 Sol, `openai-direct/gpt-6.1-sol`;
   override none; runtime model not independently verified. No delegation.
@@ -4371,3 +4371,170 @@ or verification gate reruns performed for this acceptance update.
 ### Next action
 
 M2d (tester independent verification of M2c).
+
+### MB-M2C-003 correction 1 — blocking N16 escaped-secret retention
+
+Status: **ACCEPTED by orchestrator** after M2d independent re-verification PASS;
+MB-M2C-003 COMPLETE (scripted integration; no live evidence). Original correction
+submission and local verification evidence below are historical; final acceptance
+and the later independent inventory are recorded after them.
+
+- Agent: senior-coder; configured GPT-6.1 Sol / `openai-direct/gpt-6.1-sol`;
+  override none; runtime model not independently verified. No delegation.
+- Authorization: MB-M2-AUTONOMOUS-001, explicit correction 1 assignment. Branch
+  `benchmark-harness-development`, starting HEAD `7c0f51f`. Initial status had
+  only the tester-owned untracked `tests/test_m2_independent.py`; preserved it.
+- Finding independently reproduced before editing: tester command below exited
+  1, **2 failed, 186 passed in 1.02 s**. Both cases contained a complete known
+  secret encoded inside an unterminated JSON string; invoke returned
+  INCOMPLETE_BODY/TRUNCATED instead of SECRET_EXPOSURE/WITHHELD. Inspection also
+  established the same helper was used after failed strict normalization of
+  malformed complete 200/error bodies.
+- Root cause: `_escaped_secret_in_invalid_json` decoded only regex-matched
+  complete quoted string tokens. The missing closing quote prevented any token
+  match/decoded scan; raw scanning could not recognize the Unicode escape.
+- Fix, only production file `src/model_benchmarks/openrouter.py`: replace the
+  complete-string fallback with a single-pass, lenient whole-text JSON-escape
+  decoder. Handle all simple escapes, mixed-case hex Unicode, surrogate pairs
+  and lone surrogates (surrogatepass when scanning bytes); leave unknown or
+  incomplete escapes verbatim. The scan never raises on malformed escape text,
+  guesses missing bytes, recursively decodes output or legitimizes invalid JSON.
+  Raw scanning and strict Decimal parsing remain independent and unchanged.
+- Shared `_response_exposes_secret` now checks raw and leniently decoded bodies
+  and every incoming header name/value before filtering. Conservative header
+  escape decoding is scan-only containment, not HTTP/JSON interpretation.
+  Normalization and transport-failure evidence both use this barrier. Audited
+  complete/malformed 200, non-200 errors, incomplete/RESPONSE_TOO_LARGE prefixes,
+  and status-less failures: all retained response data passes the same scan.
+  TransportOutcome forbids nonempty bodies without status; status-less headers
+  still pass the barrier. Explicit transport exposure already retains nothing.
+  No body/header is retained on a hit; observed received length survives.
+- Changed files: `src/model_benchmarks/openrouter.py`,
+  `tests/test_openrouter_response.py`, `tests/test_openrouter_invoke.py`,
+  `docs/architecture.md` (M2c-3 correction 1), this ledger. No fixture, request
+  test, protected module, conftest or independent-test edit.
+- Added **89 regression cases**: 45 response/decoder cases and 44 invocation
+  cases. Cover unterminated/EOF-terminated complete Unicode escapes, trailing
+  incomplete escapes, mixed hex case, slash escapes, fragments within a string,
+  invalid UTF-8, surrogate pairs/lone units, all simple escapes, nonrecursive
+  decoding, missing-secret-byte non-invention, malformed lookalikes, headers,
+  200/error bodies, INCOMPLETE_BODY and RESPONSE_TOO_LARGE. Assert withholding,
+  SECRET_EXPOSURE, cleared body/headers/answer, observed lengths, no secret in
+  bytes/repr and successful strict exchange round trips. Existing safe-exception
+  and valid answer-lookalike cases remain passing.
+
+#### Actual correction commands and results
+
+Final required gate commands ran individually from root, all exit **0**:
+
+| Exact command | Exit | Actual result |
+| --- | ---: | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 0 | 50 files already formatted |
+| `uv run --locked --no-sync --offline ruff check .` | 0 | All checks passed |
+| `uv run --locked --no-sync --offline mypy` | 0 | No issues in 33 source files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | 0 | All checks passed; experimental warning only |
+| `uv run --locked --no-sync --offline pytest -q` | 0 | **2473 passed in 23.95 s**, including all independent tests |
+| `uv run --locked --no-sync --offline pytest -q tests/test_m2_independent.py` | 0 | **188 passed in 1.19 s**, including the two reproduced failures |
+
+Other commands and actual results:
+- `git status --short --untracked-files=all`; `git branch --show-current`;
+  `git rev-parse --short HEAD`: exit 0, initial state above.
+- `uv --version`; `uv run --locked --no-sync --offline python --version`;
+  `uv check --help >/dev/null`; `uv run --locked --no-sync --offline ruff --version`;
+  `uv run --locked --no-sync --offline mypy --version`: exit 0; uv 0.13.13,
+  Python 3.14.7, check supported, Ruff 0.17.7, mypy 2.4.1.
+- Independent pytest command in the table: initial exit 1, **2 failed / 186
+  passed**, establishing the defect before correction; final result above.
+- `uv run --locked --no-sync --offline ruff format src/model_benchmarks/openrouter.py tests/test_openrouter_response.py tests/test_openrouter_invoke.py`:
+  exit 0, three files reformatted.
+- `uv run --locked --no-sync --offline ruff check src/model_benchmarks/openrouter.py tests/test_openrouter_response.py tests/test_openrouter_invoke.py`:
+  exit 0, all checks passed.
+- `uv run --locked --no-sync --offline pytest -q tests/test_openrouter_response.py tests/test_openrouter_invoke.py tests/test_m2_independent.py`:
+  exit 0, **673 passed in 3.96 s**, before adding the final missing-byte
+  non-invention regression; that addition is included in the full gate above.
+- Intermediate full mypy and ty commands as above: both exit 0, 33 source files
+  for mypy. No correction-cycle functional or type-check failures.
+- `git diff --stat`; `git diff -- src/model_benchmarks/openrouter.py`: exit 0,
+  inspected focused shared-retention-barrier diff.
+- `shasum tests/test_m2_independent.py tests/conftest.py uv.lock`: exit 0 before
+  and after correction; unchanged SHA-1 values respectively
+  `22742f44d223357f45f639fa3bf557dc3034ea51`,
+  `ea7ce10d22e16a86291ba06c536282787030de4a`,
+  `d2ffc7ee26e854c7cb66bee45562eb6d2c816cd5`.
+- `git diff --exit-code -- pyproject.toml uv.lock src/model_benchmarks/adapter.py src/model_benchmarks/exchange.py src/model_benchmarks/transport.py src/model_benchmarks/credentials.py src/model_benchmarks/simulation.py src/model_benchmarks/jsonio.py src/model_benchmarks/schema.py`:
+  exit 0, no changes.
+- `git status --short --untracked-files=all`: exit 0, five authorized changed
+  files and the unchanged pre-existing tester-owned untracked file only.
+- `git diff --check`: exit 0, clean; `ls -A results`: exit 0, empty.
+
+Integrity/status checks were repeated after the documentation-only ledger update.
+No installs/downloads, real credentials, ~/.secrets access, live/API/external
+network requests, commits, branch changes or schema changes. The full existing
+suite exercised its approved synthetic loopback tests; new regressions are pure
+or scripted. Remaining limitation: decoding malformed/non-JSON text and headers
+is intentionally conservative scan-only containment; it establishes no valid
+provider response or live behavior. No unresolved implementation blocker.
+Historical submission next action (superseded by acceptance below): independent
+M2d re-verification and orchestrator correction review;
+do not mark M2c or this correction accepted/COMPLETE from implementation evidence.
+
+### Orchestrator acceptance — MB-M2C-003 correction 1
+
+The orchestrator accepts correction 1 and MB-M2D-001. MB-M2C-003 is
+**COMPLETE (scripted integration; no live evidence)**; M2c is
+**COMPLETE (verified by M2d; no live evidence)**. Acceptance rests on independent
+re-verification and orchestrator review, not solely on the implementation checks
+above. The historical 188-test independent run and 2473-test full run remain
+unchanged; the later accepted inventory is 201 independent tests / 2486 total.
+
+## MB-M2D-001 — independent verification of M2c
+
+Status: **COMPLETE** — accepted by orchestrator after re-verification PASS.
+
+- Agent: tester; configured model `openai-direct/gpt-6.1-terra`; override none;
+  runtime model not verified.
+- File created: `tests/test_m2_independent.py`, **201 tests**, documentation-derived,
+  public interface only; no fixture files.
+- Initial verdict: **FAIL**, one blocking N16 defect. A known secret escaped
+  inside an unterminated/truncated JSON string was retained as TRUNCATED evidence;
+  two independent tests reproduced the defect.
+- Correction: senior-coder correction 1 introduced a whole-text lenient escape
+  decoder on all response paths plus **89 regressions**. Cause, implementation
+  and original verification evidence are preserved in the preceding record.
+- Independent re-verification: **PASS for areas 1–9; no remaining findings**.
+- Mutation checks detected precedence, N16 decoding, 403 mapping and charge mapping
+  in the initial run. Disabling the decoder on re-verification produced **8 failed**.
+- Area 9: documentation honestly states that the **600 s deadline is a target,
+  not a hard bound**, and records the force-close limitation.
+
+### Orchestrator rerun evidence
+
+The following results were supplied by the orchestrator; the ledger editor did
+not rerun them for this ledger-only acceptance update.
+
+| Command | Reported result |
+| --- | --- |
+| `uv run --locked --no-sync --offline ruff format --check .` | 50 files |
+| `uv run --locked --no-sync --offline ruff check .` | exit 0 |
+| `uv run --locked --no-sync --offline mypy` | 33 files |
+| `uv check --locked --no-sync --offline --ty-version 1.4.0` | exit 0 |
+| `uv run --locked --no-sync --offline pytest -q` | **2486 passed** |
+
+The orchestrator confirms protected modules, `conftest.py`, `uv.lock` and
+`pyproject.toml` unchanged; `results/` empty. All LIVE items in
+`docs/providers/openrouter.md` remain unverified; **there is no real-service
+evidence**. M2e remains PENDING and requires separate user authorization of live
+items, model, budget, output location and privacy-page confirmation.
+
+### Final acceptance and authorization boundary
+
+Local checkpoint by the orchestrator under MB-M2-AUTONOMOUS-001. The standing authorization scope (through M2d) is exhausted. M2e and later require new user authorization. External source review recommended at this boundary (M2b-2c force-close limitation; M2c N16 containment design).
+
+Acceptance-note editor: senior-coder; configured `openai-direct/gpt-6.1-sol`;
+override none; runtime model not verified. Only `docs/development-progress.md`
+edited; prior history preserved. Verification for this update: `git diff --check`,
+exit 0, clean. No implementation gate reruns or commits for this update.
+
+### Next action
+
+User review and M2e authorization decision.
