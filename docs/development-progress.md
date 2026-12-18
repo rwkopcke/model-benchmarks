@@ -10,7 +10,7 @@
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
 | M2 | COMPLETE | M2a–M2d accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e / MB-M2E-001 COMPLETE — PASS (controlled OpenRouter live validation). Detailed historical checkpoints are preserved below. The standing autonomy extension through M2e is exhausted; M3+ remain PENDING and require new user authorization. |
-| M3 | PENDING | Independent B1 numerical acceptance suite. |
+| M3 | COMPLETE | Independent B1 r1 numerical acceptance suite; frozen manifest SHA-256 `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`; checkpoints `895ceda`, `8b35fce`. See "M3 — B1 r1 independent numerical acceptance suite" below. M4+ require new user authorization. |
 | M4 | PENDING | Restricted execution environment and safety validation. |
 | M5 | PENDING | Candidate execution and external judgment. |
 | M6 | PENDING | Controlled correction workflow and cost measurement. |
@@ -4673,3 +4673,103 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   commit.
 - M2e is **COMPLETE — PASS**. The standing autonomy extension ended with M2e.
   Next action: none authorized; M3 and later require new user authorization.
+
+## M3 — B1 r1 independent numerical acceptance suite
+
+### Authorization (MB-M3-AUTH-001)
+
+- User granted standing authorization on 2026-12-17 through M3 only on
+  `benchmark-harness-development`, starting from checkpoint `3b826c0`. It
+  supersedes the AGENTS.md standing-authorization limit for M3 (AGENTS.md
+  intentionally unchanged). Excluded: live benchmark calls, credential
+  access, installs, dependency changes, candidate execution, destructive
+  actions, remote Git operations and M4 work.
+- The user supplied the authoritative B1 specification (formerly
+  E6a-CODE-GENERATION), approved the hidden-asset paths
+  `benchmarks/b1/r1/hidden/{manifest,acceptance_cases,expected_results}.json`
+  and authorized planner and independent tester to develop, review and freeze
+  tolerances.
+
+### Decisions (orchestrator, under delegated authority)
+
+- No per-case timeout kind in r1 records; timeout classification deferred to
+  M5/M6.
+- Invalid argument types require ValueError (TypeError fails).
+- Excluded from r1 scoring: int, bool, Decimal and Fraction rates;
+  int-subclass n; overflow-band and rounding-indeterminate inputs.
+- Tolerance policy v1: T = 8 + 4·⌈y⌉ ordinal ULP; exact for n = 1 and
+  subnormal results; +0.0 required for +0.0 input, either zero sign for −0.0
+  input; overflow exclusion band ±2^-30 relative. Planner-justified,
+  tester-reviewed (two rounds), validated empirically by G5.
+- Judge stays in `tests/` for M3; promotion to `src/` is M5 work.
+- Pre-freeze contract amendments after commit `895ceda` (included in
+  `8b35fce`): rigorous interval rule for ⌈y⌉ (tiny-y conflict found by
+  tester); B5 S5e restricted to finite r (overlap with S5d found by tester).
+
+### Tasks
+
+| Task | Agent (configured model; override; runtime) | Status | Files |
+|---|---|---|---|
+| MB-M3-PLAN-001 | planner (Claude Opus 5.5, anthropic-direct; none; not verified) | COMPLETE | none (read-only) |
+| MB-M3A-001 + corrections 1–5 | junior-coder (`openrouter-direct/amazon/ergo-1.0`; none; not verified) | COMPLETE | `docs/b1-acceptance.md` |
+| MB-M3-REVIEW-001 (2 rounds) | tester (`openai-direct/gpt-6.1-terra`; none; not verified) | COMPLETE — PASS after required changes | none (read-only) |
+| MB-M3B-001 | tester (same session) | COMPLETE | generator in `tests/test_b1_acceptance_controls.py`; three hidden JSON files |
+| MB-M3C-001 | senior-coder (`openai-direct/gpt-6.1-sol`; none; not verified) | COMPLETE | `tests/test_b1_acceptance.py` |
+| MB-M3D-001 + correction 1 | tester (same session) | COMPLETE | controls G1–G5, B1–B13, B15 in `tests/test_b1_acceptance_controls.py` |
+| MB-M3E-001 | tester, fresh session (`openai-direct/gpt-6.1-terra`; none; not verified) | COMPLETE — PASS (no blocking defects) | none (read-only) |
+| MB-M3F-001 + correction 1 | tester (generator session) | COMPLETE | manifest frozen; frozen assertion in controls |
+| MB-M3-LEDGER-001 | junior-coder | this entry | `docs/development-progress.md` |
+
+### Evidence
+
+- 142 hidden cases in 17 classes (ANN 8, BIG 8, CANC 12, DEF 3, INVN 13,
+  INVR 9, INVT 3, KW 2, LARGEN 12, LIMIT 7, NB 6, NEAROV 3, ORD 20, OVF 9,
+  SMALL 13, SUB 9, ZERO 5). No catalogue input excluded.
+- Two independent derivations agree on every stored field at P = 80 and
+  P = 160: tester Decimal log1p/expm1 generator and senior-coder positive
+  binomial series with exact Fraction for n ≤ 64.
+- Fresh-tester spot checks (exact Fraction and 900-digit Decimal) agreed for
+  13 cases across ORD, SMALL, SUB, LARGEN, LIMIT, BIG, NEAROV and OVF.
+- G5 (Algorithm A) passed all 142 cases on
+  `macOS-27.2.1-arm64-arm-64bit-Mach-O`, machine `arm64`, CPython 3.14.7;
+  maximum observed d/T 0.1667 (B1R1-DEF-003).
+- Frozen 2026-12-17. SHA-256: manifest.json
+  `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`
+  (994 bytes, orchestrator-verified with `shasum -a 256`);
+  acceptance_cases.json
+  `d798044bbf4225a43312bb176c56995aa1f694334684de33033f3cdb1a2c1b28`;
+  expected_results.json
+  `f4051c807a12d1e455f7440dc570204cb5b63059b572c1f7b76341d8d2c454ff`.
+- Orchestrator-run gate after freeze, before commit `8b35fce` (HEAD
+  `895ceda`): `uv run --locked --no-sync --offline pytest -q` 2732 passed;
+  `ruff format --check .` 61 files already formatted; `ruff check .` all
+  checks passed; `mypy` no issues in 40 source files;
+  `uv check --locked --no-sync --offline --ty-version 1.4.0` all checks
+  passed (experimental warning); `git diff --check` clean. Focused: 11 passed
+  (`tests/test_b1_acceptance.py`), 26 passed
+  (`tests/test_b1_acceptance_controls.py`).
+- Commits: `895ceda` Document M3 acceptance criteria; `8b35fce` Add M3
+  independent B1 numerical acceptance suite.
+- Permission prompts: none during M3.
+
+### Limitations and deferred items
+
+- The tolerance proof covers log1p/expm1-based methods only, not pow-based
+  careful methods; Assumption L (libm ≤ 1 ULP) is checked only empirically by
+  G5. Repeat G5 on the M5 container platform before comparative trials.
+- R9 (stdlib only) and R10 (candidate tests and explanation) are deferred to
+  M5; per-case timeouts to M5/M6.
+- The judge accepts strict but non-canonical record bytes (for example
+  leading whitespace); §6 is ambiguous. Resolve when the record schema moves
+  to `src/` in M5 (non-blocking).
+- The frozen manifest hash is anchored only in this ledger; M5 must verify it
+  against this recorded value before comparative trials.
+- The M3e fresh tester ran the full pytest suite, which includes existing
+  loopback and temp-file tests under the network guard; the orchestrator
+  judged this within the assigned gate. Delegation costs unavailable; runtime
+  models not verified.
+
+### Next action
+
+- M3 is COMPLETE. M4 (restricted execution environment) requires new user
+  authorization.
