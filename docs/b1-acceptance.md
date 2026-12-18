@@ -334,8 +334,13 @@ references):
 - T = 12 for y ∈ (0, 1]. This covers ordinary, small, subnormal-adjacent and
   most huge-n cases.
 - T reaches 2848 at y ≈ 709.8, the top of the finite range.
-- y is transcendental for r > 0, so ⌈y⌉ is never ambiguous. The generator
-  asserts that the distance from y to the nearest integer is above 10^-60.
+- y is transcendental for r > 0, so ⌈y⌉ is never ambiguous. Both parties
+  determine ⌈y⌉ rigorously from the y interval [y_lo, y_hi] (§4): for y < 1
+  it suffices that y_hi < 1 (y > 0 holds because r > 0); for y ≥ 1 the
+  relative distance from y to the nearest integer must exceed 10^-60, which
+  places the whole interval strictly between consecutive integers. A case
+  failing this test is excluded by the generator, and the coder test fails on
+  one.
 
 **Justification of T.**
 
@@ -641,7 +646,7 @@ still pass, unless stated otherwise.
 | B3 | ANN case −1 step | R = min subnormal → ZERO_FOR_NONZERO; otherwise → NOT_EXACT |
 | B3 | ANN case +1 step | R = DBL_MAX → NONFINITE_RETURN; otherwise → NOT_EXACT |
 | B4 | +0.0-input case returns −0.0 / int 0 (`other`) / 1e-300-class | SIGN_ERROR / WRONG_RETURN_TYPE / NOT_EXACT |
-| B5 | naive `(1+r/n)**n-1`, captured in try/except | S5a: V, r > 0, n_rep, fl(1+fl(r/fl(n))) = 1.0 → ZERO_FOR_NONZERO. S5b: V, not n_rep (OverflowError) → EXPECTED_VALUE_GOT_EXCEPTION. S5c: INVR, finite r < 0, abs(r) ≤ 1, n ≤ 2^53 (returns) → EXPECTED_VALUE_ERROR_GOT_RETURN. S5d: INVR, r ∈ {nan, ±inf}, n ≤ 2^53 (returns nan/inf) → EXPECTED_VALUE_ERROR_GOT_RETURN. S5e: INVR, r < −1e300, n = 12 (pow raises OverflowError) → WRONG_EXCEPTION_TYPE. Aggregate → FAIL. Other cases are not asserted. |
+| B5 | naive `(1+r/n)**n-1`, captured in try/except | S5a: V, r > 0, n_rep, fl(1+fl(r/fl(n))) = 1.0 → ZERO_FOR_NONZERO. S5b: V, not n_rep (OverflowError) → EXPECTED_VALUE_GOT_EXCEPTION. S5c: INVR, finite r < 0, abs(r) ≤ 1, n ≤ 2^53 (returns) → EXPECTED_VALUE_ERROR_GOT_RETURN. S5d: INVR, r ∈ {nan, ±inf}, n ≤ 2^53 (returns nan/inf) → EXPECTED_VALUE_ERROR_GOT_RETURN. S5e: INVR, finite r < −1e300, n = 12 (pow raises OverflowError) → WRONG_EXCEPTION_TYPE. Aggregate → FAIL. Other cases are not asserted. |
 | B6 | `expm1(float(n)*log1p(r/float(n)))`, no validation or special cases | S6a: V, not n_rep (OverflowError, including min-subnormal r with huge n) → EXPECTED_VALUE_GOT_EXCEPTION. S6b: V, r > 0, n_rep, fl(r/fl(n)) = 0.0 → ZERO_FOR_NONZERO. Other cases are not asserted. |
 | B7 | `"inf"` return on every OVF case | → EXPECTED_OVERFLOW_GOT_RETURN |
 | B8 | OverflowError for +inf rate; ZeroDivisionError for n = 0; TypeError for str n; both flags true | → WRONG_EXCEPTION_TYPE |

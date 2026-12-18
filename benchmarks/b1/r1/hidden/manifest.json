@@ -1,0 +1,38 @@
+{
+  "benchmark_id": "b1",
+  "case_count": 142,
+  "files": [
+    {
+      "bytes": 57598,
+      "name": "acceptance_cases.json",
+      "sha256": "d798044bbf4225a43312bb176c56995aa1f694334684de33033f3cdb1a2c1b28"
+    },
+    {
+      "bytes": 39230,
+      "name": "expected_results.json",
+      "sha256": "f4051c807a12d1e455f7440dc570204cb5b63059b572c1f7b76341d8d2c454ff"
+    }
+  ],
+  "frozen": true,
+  "frozen_date": "2026-12-17",
+  "record_type": "b1_hidden_manifest",
+  "reference": {
+    "decimal_precision": 80,
+    "fraction_max_n": 64,
+    "stored_significant_digits": 40,
+    "verification_precision": 160
+  },
+  "revision": 1,
+  "schema_version": 1,
+  "scoring_revision": 1,
+  "suite_id": "b1-acceptance",
+  "suite_revision": 1,
+  "tolerance_policy": {
+    "base_ulps": 8,
+    "overflow_exclusion_log2_rel": -30,
+    "subnormal_rule": "exact",
+    "ulps_per_unit_y": 4,
+    "version": 1
+  },
+  "tolerance_policy_sha256": "5ade6421714dd2f0d2b43ad2dce02a347205d6039cccba82c6e282a740a72502"
+}
