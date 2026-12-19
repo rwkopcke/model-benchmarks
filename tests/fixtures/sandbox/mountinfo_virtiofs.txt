@@ -1,0 +1,2 @@
+22 1 253:1 / / rw,relatime - ext4 /dev/vda1 rw
+27 22 0:42 / /mnt/shared rw,relatime - virtiofs mount0 rw

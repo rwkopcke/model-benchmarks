@@ -4879,3 +4879,112 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   cap was exceeded.
 - Next: Assignment B (process controller, M4c), requiring edit permissions
   for senior-coder.
+
+### Checkpoints
+
+- `780be9e`, `39cfd40` (user commits, 2026-12-19): MB-M4-GOV-001,
+  MB-M4A-001 and the user-applied `opencode.jsonc` permission additions
+  (including senior-coder M4 edit allowances, added after MB-M4A-001).
+
+### Task MB-M4B-001 — sandbox process controller (M4c)
+
+- Objective: `invoke_cli` controller per MB-M4-SPEC-001 Assignment B:
+  exact caller-supplied environment, own process session, bounded
+  stdout/stderr capture that keeps draining past the cap, monotonic
+  deadline with `on_deadline` callback then SIGTERM/SIGKILL of the process
+  group, unconditional group kill and bounded reap, sanitized errors; plus a
+  reusable fake Docker/Colima CLI for hermetic tests.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; no
+  override; runtime model not verified.
+- Files: `src/model_benchmarks/sandbox.py` (added `CapturedStream`,
+  `CliOutcome`, `invoke_cli`; clarified the `BOOTSTRAP_SOURCE` literal-split
+  comment; oversized envelopes now report the byte-cap detail),
+  `tests/test_sandbox_controller.py` (new), `tests/fixtures/sandbox/fake_cli.py`
+  (new).
+- Clarification (orchestrator): the fake's logged environment may also hold
+  `__CF_USER_TEXT_ENCODING` and `LC_CTYPE`, added inside the Python fake by
+  macOS / CPython locale coercion; the exact controller environment is
+  verified with a `Popen` spy.
+- Independent verification: tester (configured `openai-direct/gpt-6.1-terra`,
+  runtime not verified), MB-M4B-VERIFY-001.
+  - Initial: FAIL (code review) — unbounded callback/cleanup, PGID reuse
+    hazard, silent reader failure, env validation/disclosure, weak prefix test.
+  - Correction 1: leader kept unreaped (waitid WNOWAIT) while signalling its
+    group; bounded reap; worker failures surfaced; env/spawn errors
+    sanitized; prefix/suffix tests. Retest R1: FAIL — Darwin EPERM
+    suppression, writer suppressing all OSErrors, BaseException masking.
+  - Orchestrator decisions: the approved time bound is
+    `timeout_s + duration(on_deadline) + 3*grace_s` plus overhead, with the
+    callback bounded by the caller; Darwin zombie-group EPERM suppression is
+    NON-BLOCKING, documented in code (supervised CLIs run as the invoking
+    user and are not setuid).
+  - Correction 2: only BrokenPipeError suppressed on stdin; in-flight
+    BaseException preserved with sanitized cleanup notes; exact sanitized
+    surrogate-env message. Retest R2: PASS.
+- Final gate (tester, independently, 2026-12-19): ruff format --check PASS
+  (69 files); ruff check PASS; mypy PASS (44 source files); uv check
+  (ty 1.4.0) PASS; pytest PASS twice (2888 passed in 39.29 s and 39.21 s).
+- Status: COMPLETE — accepted by orchestrator 2026-12-19.
+- Residual (non-blocking): different-uid/setuid descendants outside the
+  supported domain; real Docker/Colima behaviour untested until the M4g
+  self-test.
+- Next: Assignment C (`sandbox_runtime.py`: preflight, inspection,
+  lifecycle, recovery; M4d/M4e).
+
+### Task MB-M4C-001 — sandbox preflight, inspection and lifecycle (M4d/M4e)
+
+- Objective: `src/model_benchmarks/sandbox_runtime.py` per MB-M4-SPEC-001
+  Assignment C: preflight P0–P6 (pin, CLI paths, Colima profile, socket,
+  VM mounts, Docker info, image, leftovers) under one shared budget;
+  `compare_container_config` against the approved container policy;
+  `SandboxSession` run/recover lifecycle with verified removal, session
+  poisoning and forced VM stop on cleanup failure.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; no
+  override; runtime model not verified. Enum-test update: junior-coder
+  (configured `openrouter-direct/amazon/ergo-1.0`; runtime not verified).
+- Files: `src/model_benchmarks/sandbox_runtime.py` (new);
+  `src/model_benchmarks/sandbox.py` (anchored name-filter `ps` argv builder;
+  new `UnexecutedReason.CLIENT_FAILED`); `tests/test_sandbox_runtime.py`
+  (new); `tests/fixtures/sandbox/` (fake CLI lifecycle simulation and
+  metadata/mountinfo fixtures); `tests/test_sandbox_policy.py` (enum
+  expectation).
+- Orchestrator decisions:
+  - The Unix-socket fixture is created by a trusted `sys.executable -c`
+    subprocess, because `tests/conftest.py` blocks AF_UNIX in-process
+    (conftest unchanged).
+  - Preflight runs before every `run()`; the envelope is validated before
+    any CLI call.
+  - Absent must-be-empty inspect fields count as empty (Docker omits empty
+    fields across versions); documented in code; R12 records the real shape.
+  - Removal is verified by label and by an anchored name filter
+    (`ps -a -q --no-trunc --filter name=^mb-<id>$`).
+  - Precedence: TIMEOUT → START_FAILED → CLIENT_DETACHED → OOM_KILLED →
+    CLIENT_FAILED → NONZERO_EXIT → STDOUT_TRUNCATED → NO_RESULT →
+    RESULT_UNPARSEABLE → COMPLETED.
+  - On cleanup failure `SandboxCleanupError` supersedes a pending
+    `Exception` and chains it via `from`; KeyboardInterrupt/SystemExit
+    propagate with a sanitized note.
+  - Timeout test bound uses `cli_timeout_s` as the kill-callback upper
+    bound (non-blocking).
+- Independent verification: tester (configured `openai-direct/gpt-6.1-terra`,
+  runtime not verified), MB-M4C-VERIFY-001.
+  - Initial: FAIL (code review) — cached preflight, absent fields,
+    label-only cleanup verification, CLI calls before envelope validation,
+    loose seccomp/Entrypoint checks, client/container contradiction, timing.
+  - Correction 1 fixed these (absent fields kept by decision). Retest R1:
+    FAIL — exception precedence; name-filter test independence.
+  - Correction 2: explicit exception chaining; literal name-filter argv in
+    tests; fake `ps` honours `-a`; exited unlabelled survivor regression.
+    Retest R2: PASS (mutation testing not run).
+- Final gate (tester, independently, 2026-12-19): ruff format --check PASS
+  (71 files); ruff check PASS; mypy PASS (46 source files); uv check
+  (ty 1.4.0) PASS; pytest PASS twice (3061 passed in 75.38 s and 75.51 s).
+- Status: COMPLETE — accepted by orchestrator 2026-12-19.
+- Residual (non-blocking): absent-field acceptance; timeout-bound slack;
+  suite runtime rose from ~39 s to ~75 s. UNVERIFIED until the M4g
+  self-test: `colima list --json` NDJSON field names, socket path,
+  `/mnt/lima-cidata` contents, Healthcheck/SecurityOpt/RestartPolicy
+  spellings in inspect output, `colima stop --force --profile`, Docker name
+  filter semantics, container interpreter path.
+- Next: user checkpoint commit of M4c–M4e; then Assignment D
+  (`sandbox_selftest.py`, M4g/M4h).

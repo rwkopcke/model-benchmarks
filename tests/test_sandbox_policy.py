@@ -512,6 +512,7 @@ def test_enum_values_are_lowercase_member_names() -> None:
         "OOM_KILLED",
         "START_FAILED",
         "CLIENT_DETACHED",
+        "CLIENT_FAILED",
         "NONZERO_EXIT",
         "STDOUT_TRUNCATED",
         "NO_RESULT",

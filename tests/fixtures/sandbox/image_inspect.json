@@ -1,0 +1,11 @@
+{
+  "Id": "__IMAGE_ID__",
+  "Os": "linux",
+  "Architecture": "arm64",
+  "RepoDigests": ["python@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+  "Config": {
+    "Entrypoint": null,
+    "Env": ["PATH=/usr/local/bin:/usr/bin:/bin"],
+    "Labels": {"test.image": "fixture"}
+  }
+}

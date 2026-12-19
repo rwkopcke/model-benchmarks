@@ -1,0 +1,5 @@
+22 1 253:1 / / rw,relatime - ext4 /dev/vda1 rw
+23 22 0:5 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+24 22 0:6 / /sys ro,nosuid,nodev,noexec,relatime - sysfs sysfs ro
+25 22 0:7 / /dev rw,nosuid - tmpfs tmpfs rw,size=65536k
+26 22 11:0 / /mnt/lima-cidata ro,relatime - iso9660 /dev/sr0 ro
