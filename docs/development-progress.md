@@ -4773,3 +4773,28 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 
 - M3 is COMPLETE. M4 (restricted execution environment) requires new user
   authorization.
+
+## Housekeeping: MB-CFG-OBJ-001 — config layering and docs relocation
+
+- Status: COMPLETE (accepted by orchestrator, 2026-12-18). Documentation and
+  configuration only; no functional code changed; functional gate NOT REQUIRED
+  (cannot affect test results) and not run.
+- User actions: corrected the temporary junior-coder edit allowance in
+  `opencode.jsonc` to `docs/Objective.md`, then removed the temporary
+  allowances after use; moved three `opencode.jsonc` backups out of the
+  repository to `~/opencode-backups/model-benchmarks/` (per AGENTS.md).
+- Agent: junior-coder; configured model `openrouter-direct/amazon/ergo-1.0`;
+  override none; runtime model not verified. Changed `AGENTS.md` approval-trigger
+  reference from `Objective.md` to `docs/Objective.md` (the only reference).
+  `docs/Objective.md` already matched user-supplied text; unchanged.
+- User commit `36c78cc` "Move project docs to docs/, update Objective.md
+  reference, project agent config" (7 files): `.gitignore`, `AGENTS.md`,
+  `opencode.jsonc`, new `docs/M3-start.md`, `docs/M4-review.md`,
+  `docs/Objective.md`, and rename `MB-M2E-001.md` → `docs/MB-M2E-001.md`.
+- Afterwards the user added a permanent junior-coder edit allowance for
+  `docs/development-progress.md` in `opencode.jsonc` (uncommitted at the time
+  of this entry), so authorized ledger updates no longer need temporary grants.
+- Limitation: orchestrator shell access was denied in this session; commit
+  contents are as reported by the user's `git` output.
+- Next action: M4 remains PENDING; the user will start it in a new session with
+  the saved M4 design-review report and explicit M4 authorization.

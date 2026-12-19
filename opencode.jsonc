@@ -226,6 +226,11 @@
           "effect": "deny"
         },
         {
+          "action": "edit",
+          "resource": "docs/development-progress.md",
+          "effect": "allow"
+        },
+        {
           "action": "subagent",
           "resource": "*",
           "effect": "deny"
