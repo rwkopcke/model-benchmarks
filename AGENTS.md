@@ -49,6 +49,21 @@ The binding architecture is documented in `docs/architecture.md`.
 - Permit at most two standardized correction rounds.
 - Use the Python standard library for runtime dependencies initially.
 
+## Configuration layering
+
+- Global configuration defines roles, prompts, baseline permissions, providers
+  and hard-deny policies. This project's `opencode.jsonc` pins a model for every
+  agent and adds only narrow allowances.
+- An agent without a pinned model silently inherits its parent session's model.
+  Before delegating, the orchestrator confirms each target agent has a project
+  model (`opencode --standalone debug agents`). If any agent lacks a model, it stops and reports.
+- local-explorer is not used in this project.
+- Changes to either `opencode.jsonc` require user approval and are applied by an
+  authorized coding agent, with a dated backup kept outside the repository.
+- Approval triggers are those listed in `docs/Objective.md`; the standing
+  development authorization below grants exceptions only within its stated
+  scope.
+
 ## Experimental independence
 
 - Use identical requirements and acceptance criteria
