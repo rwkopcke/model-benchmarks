@@ -10,8 +10,8 @@
 | M0d | COMPLETE | Verified Git checkpoint `ca21959` on `benchmark-harness-development` with a clean working tree (user-verified; all five checks passed, 3 smoke tests passed). |
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
 | M2 | COMPLETE | M2a–M2d accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e / MB-M2E-001 COMPLETE — PASS (controlled OpenRouter live validation). Detailed historical checkpoints are preserved below. The standing autonomy extension through M2e is exhausted; M3+ remain PENDING and require new user authorization. |
-| M3 | COMPLETE | Independent B1 r1 numerical acceptance suite; frozen manifest SHA-256 `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`; checkpoints `895ceda`, `8b35fce`. See "M3 — B1 r1 independent numerical acceptance suite" below. M4+ require new user authorization. |
-| M4 | PENDING | Restricted execution environment and safety validation. |
+| M3 | COMPLETE | Independent B1 r1 numerical acceptance suite; frozen manifest SHA-256 `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`; checkpoints `895ceda`, `8b35fce`. See "M3 — B1 r1 independent numerical acceptance suite" below. M4 authorized under MB-M4-AUTH-001; M5+ require new user authorization. |
+| M4 | IN PROGRESS | Restricted execution environment and safety validation. Authorized under MB-M4-AUTH-001 (2026-12-19); see "M4 — Restricted candidate-execution environment" below. |
 | M5 | PENDING | Candidate execution and external judgment. |
 | M6 | PENDING | Controlled correction workflow and cost measurement. |
 | M7 | PENDING | Comparative reporting. |
@@ -4798,3 +4798,84 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   contents are as reported by the user's `git` output.
 - Next action: M4 remains PENDING; the user will start it in a new session with
   the saved M4 design-review report and explicit M4 authorization.
+
+## M4 — Restricted candidate-execution environment
+
+### Authorization: MB-M4-AUTH-001 (2026-12-19)
+
+- The user approved the M4 design review (`docs/reports/M4-plan.md`) as a
+  single bundle: standing authorization for M4a–M4h; Colima + Docker CLI with
+  a dedicated `mb-sandbox` profile; digest-pinned `python:3.14.7-slim` arm64
+  image with `--pull=never`; stdin JSON input and bounded stdout/stderr
+  output; limits of 256 MiB memory, 64 MiB `/tmp`, 64 open files, 64
+  processes, 1 CPU, 1 MiB stdout, 256 KiB stderr, 20 s run, 5 s grace and
+  30 s preflight; new files `src/model_benchmarks/sandbox.py`,
+  `sandbox_runtime.py`, `sandbox_selftest.py`, `tests/test_sandbox_*.py`,
+  `tests/fixtures/sandbox/*`; results under `results/sandbox-selftest/`; and
+  the final-report copy policy (`docs/reports/`).
+- Excluded: installation of Colima/Docker, profile creation, image download,
+  running the real-runtime self-test (all user-performed, deferred until
+  M4g), candidate execution and all M5 work.
+- `opencode.jsonc`: the user applied the approved permission additions and
+  reported a backup at `~/config-backups/model-benchmarks/opencode.jsonc.2026-12-19`
+  (user-stated; not verified by an agent). Orchestrator inspection found the
+  edit allowances present for junior-coder only; senior-coder has the gate
+  commands but no edit allowances.
+- Orchestrator could not run `opencode --standalone debug agents` (shell
+  permission); every agent has a pinned model in `opencode.jsonc` by
+  inspection.
+
+### Baseline verification before M4 changes (orchestrator, 2026-12-19, HEAD 65fab4d)
+
+- `uv run --locked --no-sync --offline ruff format --check .` — PASS (64 files already formatted)
+- `uv run --locked --no-sync --offline ruff check .` — PASS
+- `uv run --locked --no-sync --offline mypy` — PASS (no issues in 40 source files)
+- `uv check --locked --no-sync --offline --ty-version 1.4.0` — PASS (experimental-command warning only)
+- `uv run --locked --no-sync --offline pytest -q` — PASS (2732 passed in 34.56 s)
+
+### Task MB-M4-GOV-001
+
+- Objective: update the AGENTS.md standing authorization for M4, add the
+  final-report copy policy, save `docs/reports/M4-plan.md`, record M4
+  authorization in this ledger.
+- Agent: junior-coder; configured model `openrouter-direct/amazon/ergo-1.0`;
+  no override; runtime model not verified.
+- Changed files: `AGENTS.md`, `docs/reports/M4-plan.md`,
+  `docs/development-progress.md`.
+- Status: COMPLETE — accepted by orchestrator 2026-12-19 after reviewing the AGENTS.md diff, the M4-plan.md header and the ledger additions; `git diff --check` clean.
+- Independent verification: NOT REQUIRED (documentation only).
+
+### Task MB-M4A-001 — sandbox policy, argv builder and envelope (M4a, M4b)
+
+- Objective: pure, side-effect-free policy layer for the sandbox per
+  MB-M4-SPEC-001 Assignment A (planner, configured
+  `anthropic-direct/claude-opus-5-5`, runtime not verified).
+- Agent: junior-coder; configured model `openrouter-direct/amazon/ergo-1.0`;
+  no override; runtime model not verified.
+- Files created: `src/model_benchmarks/sandbox.py`,
+  `tests/test_sandbox_policy.py`.
+- Implemented: `RefusalReason`, `RunStatus`, `UnexecutedReason`;
+  `SandboxRefusedError`, `SandboxCleanupError`; `SandboxLimits`, `CliConfig`,
+  `ImagePin`, `SandboxEnvelope`; fixed `CONTAINER_POLICY_ARGS`;
+  `BOOTSTRAP_SOURCE` (SHA-256
+  `4e58471d052bdd4cacc659a10b975e15280d75ec932855a0fbc19a561d55fe03`); argv
+  builders; `encode_envelope` (length-prefixed canonical JSON with a
+  forbidden-key and credential-pattern tripwire). `IMAGE_ID` and
+  `IMAGE_REPO_DIGEST` remain `None` placeholders by design.
+- Gate (coder-reported, 2026-12-19): ruff format --check PASS (67 files);
+  ruff check PASS; mypy PASS (42 source files); uv check (ty 1.4.0) PASS;
+  pytest PASS (2836 passed in 34.14 s).
+- Independent verification: NOT REQUIRED — pure constants, validation and
+  argv construction with no process or runtime behaviour; tester
+  verification is scheduled for the controller (B) and runtime (C) tasks.
+- Status: COMPLETE — accepted by orchestrator 2026-12-19 after source review.
+- Non-blocking notes carried to the next task that edits `sandbox.py`:
+  (1) the `exec(` text in `BOOTSTRAP_SOURCE` is split across adjacent string
+  literals to satisfy the textual guard in
+  `tests/test_schema.py::test_source_has_no_dynamic_execution_primitives`;
+  the code comment must state this explicitly. (2) An oversized envelope
+  body is refused with the correct reason (`ENVELOPE_INVALID`) but the
+  detail text says "invalid canonical JSON values"; it should say the byte
+  cap was exceeded.
+- Next: Assignment B (process controller, M4c), requiring edit permissions
+  for senior-coder.

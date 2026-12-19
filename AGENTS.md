@@ -199,12 +199,20 @@ Report exact commands and actual results.
 Read-only planning and inspection do not require the
 implementation verification gate.
 
-## Standing development authorization (through M2d)
+## Standing development authorization (M4)
 
-- Approved by the user under MB-M2-AUTONOMOUS-001 on 2026-12-16.
-- Scope: sequential development of M2 milestones through M2d. This excludes M2e
-  live validation, which still requires separate user approval of the live items,
-  model, budget and output location. It does not extend to M3 or later.
+- Approved by the user under MB-M4-AUTH-001 on 2026-12-19. The earlier
+  authorization MB-M2-AUTONOMOUS-001 (2026-12-16, through M2d) is exhausted.
+- Scope: sequential development of M4a–M4h (restricted candidate-execution
+  environment) under the approved M4 design: Colima + Docker CLI with a
+  dedicated `mb-sandbox` profile, digest-pinned `python:3.14.7-slim` arm64
+  image run with `--pull=never`, stdin JSON input and bounded stdout/stderr
+  output, and the approved resource limits and timeouts recorded in
+  `docs/reports/M4-plan.md`.
+- Excluded: installing Colima or Docker, creating the Colima profile, pulling
+  or loading images, and running the real-runtime self-test. The user performs
+  these steps. Executing benchmark candidates and all M5 work also remain
+  excluded and require separate user authorization.
 - Within that scope, the orchestrator may, without per-assignment user approval:
   - formulate sequential bounded assignments;
   - delegate to approved agents by role;
@@ -213,10 +221,9 @@ implementation verification gate.
   - run locked offline verification and non-destructive local checks;
   - accept completed assignments on adequate evidence;
   - create verified local Git checkpoint commits on
-    `benchmark-harness-development`;
+    `benchmark-harness-development` when tool permissions allow; otherwise
+    give the user the exact commit commands;
   - continue to the next authorized assignment.
-- This supersedes the earlier requirement for separate user authorization of each
-  assignment and local checkpoint, within this scope only.
 - Conditions:
   - Commits occur only after the full verification gate passes and acceptance.
     Local commits only: never push, merge, rewrite history or commit to a default
@@ -230,6 +237,22 @@ implementation verification gate.
     configuration, real credentials, live or external API calls, and new
     architectural decisions still require user approval.
   - Actual OpenCode tool-permission requirements are never bypassed.
+
+## Final report copies
+
+- From M4 onward, the orchestrator's final planning report and final
+  implementation report for each milestone are saved verbatim by junior-coder
+  as `docs/reports/<milestone>-plan.md` and
+  `docs/reports/<milestone>-implementation.md`.
+- Each copy begins with a short header giving the milestone, report type,
+  date, and the statement "Verbatim copy of the orchestrator's final report."
+  Any later notes go in a separate, clearly labelled section after the
+  verbatim text.
+- Reports for M0–M3 may later be added as `docs/reports/<milestone>-summary.md`,
+  labelled "Reconstructed summary from the development ledger; not a verbatim
+  report."
+- Report copies must never contain secrets, credentials or hidden acceptance
+  test data.
 
 ## Development ledger
 

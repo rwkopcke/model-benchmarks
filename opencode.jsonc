@@ -220,6 +220,11 @@
           "resource": "git ls-files",
           "effect": "allow"
         },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format --check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline mypy", "effect": "allow" },
+        { "action": "shell", "resource": "uv check --locked --no-sync --offline --ty-version 1.4.0", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline pytest -q", "effect": "allow" },
         {
           "action": "edit",
           "resource": "*",
@@ -230,6 +235,15 @@
           "resource": "docs/development-progress.md",
           "effect": "allow"
         },
+        { "action": "edit", "resource": "AGENTS.md", "effect": "allow" },
+        { "action": "edit", "resource": "docs/architecture.md", "effect": "allow" },
+        { "action": "edit", "resource": "docs/reports/*", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/sandbox.py", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/sandbox_runtime.py", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/sandbox_selftest.py", "effect": "allow" },
+        { "action": "edit", "resource": "tests/test_sandbox_*.py", "effect": "allow" },
+        { "action": "edit", "resource": "tests/fixtures/sandbox/*", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format .", "effect": "allow" },
         {
           "action": "subagent",
           "resource": "*",
@@ -455,6 +469,11 @@
           "resource": "git ls-files",
           "effect": "allow"
         },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format --check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline mypy", "effect": "allow" },
+        { "action": "shell", "resource": "uv check --locked --no-sync --offline --ty-version 1.4.0", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline pytest -q", "effect": "allow" },
         {
           "action": "edit",
           "resource": "*",
@@ -710,6 +729,11 @@
           "resource": "git ls-files",
           "effect": "allow"
         },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format --check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline mypy", "effect": "allow" },
+        { "action": "shell", "resource": "uv check --locked --no-sync --offline --ty-version 1.4.0", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline pytest -q", "effect": "allow" },
         {
           "action": "edit",
           "resource": "*",
@@ -940,6 +964,11 @@
           "resource": "git ls-files",
           "effect": "allow"
         },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format --check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff check .", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline mypy", "effect": "allow" },
+        { "action": "shell", "resource": "uv check --locked --no-sync --offline --ty-version 1.4.0", "effect": "allow" },
+        { "action": "shell", "resource": "uv run --locked --no-sync --offline pytest -q", "effect": "allow" },
         {
           "action": "edit",
           "resource": "*",
