@@ -11,8 +11,8 @@
 | M1 | COMPLETE | Accepted by user after MB-M1D-001-R2 independent re-verification (671 passed); final checkpoint `01a47ff`. |
 | M2 | COMPLETE | M2a–M2d accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e / MB-M2E-001 COMPLETE — PASS (controlled OpenRouter live validation). Detailed historical checkpoints are preserved below. The standing autonomy extension through M2e is exhausted; M3+ remain PENDING and require new user authorization. |
 | M3 | COMPLETE | Independent B1 r1 numerical acceptance suite; frozen manifest SHA-256 `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`; checkpoints `895ceda`, `8b35fce`. See "M3 — B1 r1 independent numerical acceptance suite" below. M4 authorized under MB-M4-AUTH-001; M5+ require new user authorization. |
-| M4 | IN PROGRESS | Restricted execution environment and safety validation. Authorized under MB-M4-AUTH-001 (2026-12-19); see "M4 — Restricted candidate-execution environment" below. |
-| M5 | PENDING | Candidate execution and external judgment. |
+| M4 | COMPLETE | Restricted execution environment and safety validation. Real-runtime self-test PASS 53/53 (run 20261220T021319Z UTC); accepted by orchestrator; see "M4 — Restricted candidate-execution environment" below and docs/reports/M4-implementation.md. |
+| M5 | IN PROGRESS | Candidate execution and external judgment. Plan docs/reports/M5-plan.md (decisions D1–D9 approved 2026-12-19); authorized under MB-M5-AUTH-001 (2026-12-19). |
 | M6 | PENDING | Controlled correction workflow and cost measurement. |
 | M7 | PENDING | Comparative reporting. |
 | M8 | PENDING | Freeze B1 and establish fresh Ergo baseline. |
@@ -5084,3 +5084,46 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - M4 COMPLETE — accepted by orchestrator 2026-12-20. Final report:
   `docs/reports/M4-implementation.md`. Residuals listed there.
 - Next: M5 requires separate user authorization.
+
+## M5 — Candidate execution and external judgment
+
+### Task MB-M5-SPEC-001 — M5 planning (read-only)
+
+- Agent: planner; configured `anthropic-direct/claude-opus-5-5`; runtime not
+  verified. Two rounds: initial plan; isolation follow-up (same-uid timeout
+  escape via SIGSTOP and FAIL→NOT_EVALUATED routes identified; hardening
+  required).
+- User decisions 2026-12-19: D1 hardened same-uid trusted runner (M4
+  unchanged; separate-uid child is the fallback needing approval); D2 2 s per
+  case / 16 s budget; D3 outcome-set v2, new kinds FAIL; D4 public
+  assignment added to r1 with own hash; D5 first-attempt pilot closure; D6
+  RUNNER_DISRUPTED/MEMORY_LIMIT are candidate FAIL; D7 candidate tests stored,
+  not run; D8 no live calls; D9 container G5 blocking gate.
+- Plan saved: docs/reports/M5-plan.md. Authorization MB-M5-AUTH-001 drafted in
+  AGENTS.md as PROPOSED.
+- Note: M4 dates of 2026-12-20 are UTC; the local date was 2026-12-19.
+- MB-M5-AUTH-001 approved by the user 2026-12-19. Next: M5a (spec freeze).
+
+### Task MB-M5A-001 — M5a spec freeze (docs)
+
+- Draft: planner MB-M5A-SPEC-001 (configured `anthropic-direct/claude-opus-5-5`;
+  runtime not verified). Written by junior-coder (configured
+  `openrouter-direct/amazon/ergo-1.0`; runtime not verified).
+- User decisions 2026-12-19: assignment wording approved; Q1 include the four
+  rule-only clarifications; Q2 amend the r1 freeze rule for outcome-set v2
+  kinds (b1-acceptance §11.1); Q3 static non-stdlib import → FAIL
+  (`r9_non_stdlib_import`); Q4 credential-like candidate source →
+  NOT_EVALUATED with review hold, not executed; Q5 state 2 s / 256 MiB
+  limits in the assignment.
+- Files: `benchmarks/b1/r1/assignment.md` (new), `docs/architecture.md` (M5
+  section), `docs/b1-acceptance.md` (§11).
+- B1 r1 assignment SHA-256
+  `190d73a032ca6b7ac1dde58b8a64b1c979352c81348461a62088e7c9b75a5790`,
+  3152 bytes, reviewed by the user 2026-12-19 (user-run checks: no CR, final
+  byte 0x0a, no BOM; `shasum -a 256` and Python hashlib agree).
+- Verification: orchestrator review of the assignment text against the
+  approved draft; independent tester verification NOT REQUIRED
+  (documentation only). Also includes the user-applied `opencode.jsonc`
+  edit allowances for M5 files (backup `~/opencode.jsonc.backup-2026-12-19-M5`).
+- Status: COMPLETE — accepted by orchestrator 2026-12-19. Next: M5b (judge
+  to `src/`) and M5c (trusted runner).

@@ -201,8 +201,9 @@ implementation verification gate.
 
 ## Standing development authorization (M4)
 
-- Approved by the user under MB-M4-AUTH-001 on 2026-12-19. The earlier
-  authorization MB-M2-AUTONOMOUS-001 (2026-12-16, through M2d) is exhausted.
+- Approved by the user under MB-M4-AUTH-001 on 2026-12-19; exhausted on M4
+  acceptance (superseded by MB-M5-AUTH-001). The earlier authorization
+  MB-M2-AUTONOMOUS-001 (2026-12-16, through M2d) is exhausted.
 - Scope: sequential development of M4a–M4h (restricted candidate-execution
   environment) under the approved M4 design: Colima + Docker CLI with a
   dedicated `mb-sandbox` profile, digest-pinned `python:3.14.7-slim` arm64
@@ -237,6 +238,34 @@ implementation verification gate.
     configuration, real credentials, live or external API calls, and new
     architectural decisions still require user approval.
   - Actual OpenCode tool-permission requirements are never bypassed.
+
+## Standing development authorization (M5)
+
+- Approved by the user under MB-M5-AUTH-001 on 2026-12-19.
+  MB-M4-AUTH-001 is exhausted on M4 acceptance.
+- Scope: sequential development of M5a–M5i (B1 candidate execution and
+  external judgment) under the design and decisions D1–D9 in
+  `docs/reports/M5-plan.md`: hash-pinned standard-library trusted runner as
+  the M4 sandbox program; candidate in a same-uid child with non-dumpable
+  parent, parent-held run nonce, per-case framing and monotonic deadlines;
+  2 s per case and 16 s runner budget within unchanged M4 limits; host-side
+  judging against hidden expected results; outcome-set schema v2; judge in
+  `src/`; advisory static tamper scan with mandatory human review of flagged
+  results; first-attempt pilot closure; recorded or synthetic responses only.
+- Excluded: live or external model API calls and real credentials;
+  correction rounds and feedback (M6); changes to M4 limits, container policy,
+  image or Colima profile (including the separate-uid fallback); running the
+  real-runtime integration (the user performs it); new dependencies or
+  tool-version changes; any change to frozen r1 hidden files.
+- Within that scope the orchestrator has the same powers as under
+  MB-M4-AUTH-001 (bounded assignments, delegation by role, file scopes,
+  corrections and escalation, locked offline verification, acceptance, local
+  checkpoint commits on `benchmark-harness-development` or paste-ready commit
+  commands, continuing to the next assignment).
+- Conditions: all conditions of MB-M4-AUTH-001 apply; expected answers never
+  enter containers; no candidate code runs on the host; adversarial fixtures
+  run only in the container; if container G5 fails, work stops and is
+  escalated to the user.
 
 ## Final report copies
 

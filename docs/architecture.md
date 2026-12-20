@@ -1760,3 +1760,216 @@ acceptance: self-test R01–R13 PASS (53/53) on 2026-12-20; see
   client exits once recovery removes the container; the VM stays running.
 - The VM has no host mounts; `/mnt/lima-cidata` (iso9660, read-only) and
   the VM's own data disk are present.
+
+## M5 candidate execution and external judgment
+
+Approved under MB-M5-AUTH-001 (decisions D1–D9, `docs/reports/M5-plan.md`;
+M5a decisions recorded in the ledger, 2026-12-19). M4 limits, container
+policy, image and profile are unchanged.
+
+### Components
+
+| Module | Trust | Role |
+|---|---|---|
+| `b1_extract.py` | host | Parse the response; extract the module and tests; tamper scan; R10 facts. Never executes code. |
+| `b1_runner_source.py` | container (trusted) | `RUNNER_SOURCE` (parent) and `CHILD_SOURCE` (shim) strings; the M4 `program`. |
+| `b1_execute.py` | host | Build the payload, call `SandboxSession.run`, classify (D6), judge. |
+| `b1_judge.py` | host | Outcome-set v1/v2 validation and verdicts (`docs/b1-acceptance.md` §11). |
+
+`RUNNER_SHA256` = SHA-256 of `RUNNER_SOURCE.encode("utf-8")`:
+- it is pinned as a constant in `b1_execute.py`, and a test asserts equality;
+- any runner change updates the constant and the ledger, and requires a new
+  container G5 run.
+
+The runner never exits with status 3, which is reserved for M4 bootstrap
+framing failures.
+
+### Payload (M4 envelope `payload`)
+
+    {"payload_type": "b1_runner_payload", "payload_version": 1,
+     "benchmark_id": "b1", "revision": 1,
+     "run_nonce": <32 lowercase hex, secrets.token_hex(16), new per run>,
+     "runner_sha256": <64 hex>, "cases_sha256": <64 hex>,
+     "limits": {"load_deadline_ms": 2000, "case_deadline_ms": 2000,
+                "budget_ms": 16000, "max_spawns": 32,
+                "reply_cap_bytes": 4096, "stderr_keep_bytes": 2048,
+                "output_cap_bytes": 262144},
+     "candidate_source": <str, at most 65536 UTF-8 bytes>,
+     "cases": [{"case_id": str, "call_form": str, "args": [<typed value>]}]}
+
+- `cases` come from `acceptance_cases.json` in file order. Typed values are as
+  in `b1-acceptance.md` §7.
+- `case_class` is not sent, and no expected-result key ever appears
+  (`FORBIDDEN_PAYLOAD_KEYS`).
+- The host checks `candidate_source` with `has_credential_value_pattern`
+  before building the envelope (see the D6 table).
+
+### Frames (parent and child)
+
+- Frame format: an ASCII decimal length (1–7 digits, no leading zero), then
+  `\n`, then exactly that many bytes of UTF-8 JSON (one object).
+- Parsing is strict: duplicate keys, NaN and Infinity are rejected.
+- Requests go from parent to child over the child's stdin:
+  - `{"op": "load", "source": str}`
+  - `{"op": "call", "call_form": "positional"|"keyword"|"default_n", "args": [...]}`
+- Replies go from child to parent over the result pipe. Each is at most
+  `reply_cap_bytes`.
+  - Load phase: `{"kind": "ready"}` or
+    `{"kind": "load_error", "exception_type": str≤200}`.
+  - Call phase: `{"kind": "return", "value_type", "float_hex", "type_name"}`
+    or `{"kind": "raise", "exception_type", "is_value_error",
+    "is_overflow_error"}`, with the field rules of `b1-acceptance.md` §6.
+- Any other kind, field set, size or header is a protocol violation.
+
+### Child shim (`CHILD_SOURCE`)
+
+- Started as `sys.executable -I -S -B -c CHILD_SOURCE <result_fd>`, with:
+  - `stdin` = request pipe, `stdout=DEVNULL`, `stderr` = pipe;
+  - `pass_fds=(result_fd,)`, `close_fds=True`, `start_new_session=True`;
+  - `env={}`, `cwd="/tmp"`.
+- Load:
+  - creates module `solution`, registers it in `sys.modules`, and execs the
+    source in it;
+  - requires a callable top-level `nominal_to_effective_rate`;
+  - replies `ready`, or `load_error` for any `BaseException`, with the
+    qualified name truncated to 200 characters.
+- Call:
+  - decodes the typed args: float.fromhex, int(dec), bool, None, str, Decimal,
+    Fraction(int, int), complex(fromhex, fromhex);
+  - calls the function according to `call_form`;
+  - on a return, `value_type` is "float" iff `type(v) is float`;
+  - on a `BaseException`, reports the qualified name and the two `isinstance`
+    flags.
+- The shim never sees a case_id, case class or expected value.
+
+### Parent runner (`RUNNER_SOURCE`)
+
+1. Record `t_start = time.monotonic()` and validate the payload. An invalid
+   payload produces a refusal (`payload_invalid`).
+2. Set SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR1, SIGUSR2, SIGALRM, SIGVTALRM
+   and SIGPROF to `SIG_IGN`. SIGCHLD stays at its default.
+3. Harden the process through `ctypes.CDLL(None, use_errno=True)`:
+   - `prctl(PR_SET_DUMPABLE=4, 0)`, then verify that
+     `prctl(PR_GET_DUMPABLE=3) == 0`;
+   - `prctl(PR_SET_CHILD_SUBREAPER=36, 1)`, then verify with
+     `PR_GET_CHILD_SUBREAPER=37`.
+
+   Any failure, including an unimportable `ctypes`, produces a refusal
+   (`hardening_failed`) before any child exists.
+4. Spawn and load the candidate. The deadline is
+   `min(t0 + load_deadline, budget_end)`, where `t0` is taken before `Popen`.
+5. For each case, in order:
+   - If `monotonic() >= budget_end`, this case and all remaining cases become
+     `not_executed_budget`.
+   - Otherwise take `t0` **before** writing the request; the deadline is
+     `min(t0 + case_deadline, budget_end)`.
+   - Writes and reads are non-blocking under `select` with the remaining time.
+     Child stderr is drained in the same loop.
+   - After **every** read, if `monotonic() > deadline` the case is `timeout`,
+     even if a complete frame arrived.
+   - An accepted frame records `elapsed_ms`.
+   - Bytes beyond the frame, or bytes readable immediately afterwards, make the
+     case `protocol_violation` (`extra_frame`).
+6. After a `timeout`, `crash` or `protocol_violation`:
+   - kill the descendant tree;
+   - never retry the case;
+   - respawn for the next case if `spawns < max_spawns` and budget remains.
+
+   If the load fails, every remaining case gets the load failure kind
+   (`crash`, `timeout` or `protocol_violation`, phase `load`), and there is no
+   further respawn.
+7. To kill the descendant tree:
+   - `killpg(child_pgid, SIGKILL)`, then wait for the child for at most 1 s;
+   - then, for at most 500 ms, scan `/proc/*/stat` for processes whose ppid is
+     the runner, SIGKILL them, and reap with `waitpid(-1, WNOHANG)`;
+   - count the kills in diagnostics.
+8. Emit the outcome-set v2 (`b1-acceptance.md` §11.2):
+   - serialize as `json.dumps(sort_keys=True, separators=(",", ":"),
+     ensure_ascii=False, allow_nan=False)` in UTF-8, which gives the same bytes
+     as `jsonio.dumps_canonical`;
+   - if the result exceeds `output_cap_bytes`, drop `diagnostics.notes`, then
+     `stderr_head`;
+   - write once to fd 1 and exit 0. Only the parent writes fd 1.
+
+Refusal record (written only before any child is spawned):
+
+    {"record_type": "b1_runner_refusal", "schema_version": 1,
+     "run_nonce": str, "reason": "payload_invalid"|"hardening_failed"}
+
+### Host controller flow (`b1_execute.py`)
+
+1. Load the r1 assets with the runtime manifest-hash check
+   (`b1-acceptance.md` §11.4). Verify the assignment hash. Verify that a
+   container G5 run is recorded for the current image ID and `RUNNER_SHA256`
+   (§11.8).
+2. Extract (§11.6). If there is no code, call `record_no_code` and stop.
+3. Run the tamper scan and determine the R9 status (§11.7). Store the report.
+4. Check the candidate source for credential-like patterns (see the D6 table).
+5. Build the payload with a fresh nonce, then call
+   `SandboxSession.run(SandboxEnvelope(new_run_id(), RUNNER_SOURCE, payload))`.
+6. Classify the run with the D6 table. For valid v2 records, call
+   `judge(raw_stdout_bytes, cases, expected, run_nonce=..., runner_sha256=...)`.
+7. Apply the R9 policy (§11.7), record the results (record mapping below) and
+   close the trial (D5).
+8. Any infrastructure-class outcome halts the series. M5 makes no automatic
+   reruns.
+
+### D6 classification
+
+| Observation | Outcome | Record | Finding code | Halt |
+|---|---|---|---|---|
+| Credential-like string in candidate source (pre-check) | NOT_EVALUATED, review hold; not executed | `record_harness_error` | `candidate_credential_pattern` | no |
+| `SandboxRefusedError` (any `RefusalReason`) | NOT_EVALUATED | `record_harness_error` | `sandbox_refused:<reason>` | yes |
+| `SandboxCleanupError` or any other exception | NOT_EVALUATED | `record_harness_error` | `sandbox_error` | yes |
+| UNEXECUTED `start_failed` / `client_detached` / `client_failed` | NOT_EVALUATED | `record_harness_error` | `sandbox_<reason>` | yes |
+| UNEXECUTED `nonzero_exit` with exit code 3 (bootstrap framing) | NOT_EVALUATED | `record_harness_error` | `sandbox_bootstrap` | yes |
+| UNEXECUTED `timeout` (run limit) | FAIL | verification | `runner_disrupted` | no |
+| UNEXECUTED `oom_killed` | FAIL | verification | `memory_limit` | no |
+| UNEXECUTED `nonzero_exit` (other), `stdout_truncated`, `no_result`, `result_unparseable` | FAIL | verification | `runner_disrupted` | no |
+| COMPLETED refusal record with a matching nonce | NOT_EVALUATED | `record_harness_error` | `runner_refused:<reason>` | yes |
+| COMPLETED but bytes non-canonical, invalid v2, wrong nonce, runner hash or cases hash, or a refusal with a wrong nonce | FAIL | verification | `runner_disrupted` | no |
+| COMPLETED valid v2 | judge verdict (PASS or FAIL), then the R9 policy | verification | — | no |
+
+A FAIL without per-case results uses `VerificationResult(total=142, passed=0,
+failed=0, unexecuted=142, outcome=FAIL, evidence=<judge report>,
+blocking_defects=(Finding(code, ...),))`. M5e confirms the exact field
+constraints against `schema.py`.
+
+### Record and artifact mapping (trial SCHEMA_VERSION 1)
+
+| Item | Mechanism |
+|---|---|
+| Response (recorded or synthetic) | `record_response`, `RAW_RESPONSE` |
+| Extracted module | `record_candidate`, `CANDIDATE_CODE` (`text/x-python`) |
+| Candidate tests; extraction and scan report (`b1_extraction_report` v1) | `OTHER` |
+| Judge report (`b1_judge_report` v1): run_id, envelope SHA, runner SHA, D6 class, outcome-set SHA, per-case case_id/verdict/reason/d, counts, judge and outcome-set versions, manifest SHA, `review_required` | `TEST_EVIDENCE`; the `VerificationResult.evidence` |
+| Raw runner stdout | `TEST_EVIDENCE` if the attempt accepts more artifacts, otherwise `OTHER`; M5f confirms in `trial.py` |
+| Image ID, Colima/Docker versions, `RUNNER_SHA256`, judge version | `EnvironmentInfo.tools` |
+| Run wall-clock time | `record_measurements`; tokens and cost are `unavailable`, reason `recorded_response` |
+| Closure | D5: `recover_interrupted` → ABORTED → INCOMPLETE_EVALUATION; `first_attempt_success` carries the result |
+
+Expected values, runner diagnostics and raw candidate output never appear in
+any material given to a candidate.
+
+### Residual risk
+
+- Judged properties are black-box per-case outcomes. Any spoof inside the
+  child has an honest equivalent with the same judged result, so tampering
+  yields no false PASS, **provided that**:
+  - (1) monotonic deadlines are rechecked after every read;
+  - (2) only the parent assigns the kinds other than return and raise;
+  - `PR_SET_DUMPABLE=0` prevents the child from reading the parent's memory or
+    writing to its fds.
+- Time is the only judged property that has no honest equivalent. It is
+  protected by (1) and by the host run limit; D6 makes exceeding that limit a
+  FAIL.
+- A same-uid child can still signal the runner or `--init`. The result is
+  always FAIL (`runner_disrupted`).
+- R9 compliance can only mean "no evidence of violation". The tamper scan is
+  advisory and can be evaded.
+- **Fallback.** If M5h shows that the `/proc` or signal protections fail, run
+  the child under a separate uid. This requires:
+  - a root runner with `--cap-add SETUID --cap-add SETGID --cap-add KILL` and
+    `--user 0:0`;
+  - an updated inspect comparison and M4 self-test;
+  - new user approval.

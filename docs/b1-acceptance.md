@@ -740,3 +740,213 @@ tester's generator reproduces every `expected_results.json` field.
     are reported separately); the r1 exclusions in §3 are accepted; the tester's
     reference generator lives in `tests/test_b1_acceptance_controls.py`.
     Tolerance policy v1 is subject to independent tester review before freeze.
+
+## 11. M5 execution and judgment (r1, outcome-set v2)
+
+### 11.1 Freeze-rule amendment (user-confirmed 2026-12-19, before any comparative trial)
+
+The §9 freeze rule is amended narrowly. Outcome-set schema v2 may add, under
+r1, the execution-failure kinds and their reason codes TIMEOUT, CRASH,
+PROTOCOL_VIOLATION and BUDGET_EXHAUSTED. The amendment is justified because:
+- the new kinds never change a verdict for any v1 record or any existing
+  reason;
+- they always yield FAIL;
+- §6 and §9 already required timeouts to be defined in M5 under a versioned
+  record schema;
+- no candidate result exists yet.
+
+Cases, expected results, the tolerance policy and the match rules are
+unchanged. Every other §9 rule stands.
+
+### 11.2 Outcome-set schema v2
+
+    {"record_type": "b1_outcome_set", "schema_version": 2,
+     "benchmark_id": "b1", "revision": 1,
+     "cases_sha256": hex64, "run_nonce": hex32, "runner_sha256": hex64,
+     "runner": {"dumpable_cleared": true, "subreaper_set": true,
+                "spawns": int 1..32, "budget_exhausted": bool, "elapsed_ms": int>=0},
+     "diagnostics": {"stderr_head": str<=2048 chars, "stderr_bytes": int>=0,
+                     "descendants_killed": int>=0, "notes": [str<=200] (<=16)},
+     "outcomes": [<outcome>, ...]}
+
+Outcome kinds and their exact field sets:
+
+| kind | fields |
+|---|---|
+| `return` | case_id, kind, value_type, float_hex, type_name, elapsed_ms (§6 rules) |
+| `raise` | case_id, kind, exception_type, is_value_error, is_overflow_error, elapsed_ms |
+| `timeout` | case_id, kind, phase ∈ {load, call} |
+| `crash` | case_id, kind, phase ∈ {load, call}, cause ∈ {load_error, child_exited, respawn_limit}, exception_type (str≤200 or null) |
+| `protocol_violation` | case_id, kind, phase ∈ {load, call}, cause ∈ {bad_header, oversize, bad_json, bad_fields, unexpected_kind, extra_frame} |
+| `not_executed_budget` | case_id, kind |
+
+Additional v2 rules:
+- Each case appears exactly once, in `acceptance_cases.json` order.
+- `not_run` is forbidden.
+- `elapsed_ms` is an int in 0..2000.
+- The record contains no JSON floats.
+- `runner.dumpable_cleared` and `runner.subreaper_set` must be true.
+
+Any violation raises OutcomeRecordError. Diagnostics are untrusted and never
+judged.
+
+### 11.3 Judge (`src/model_benchmarks/b1_judge.py`, judge version 2)
+
+`judge(record, cases, expected, *, run_nonce=None, runner_sha256=None)`:
+
+- **v1:** behaviour is exactly as in §6 and the M3 implementation, including
+  acceptance of strict but non-canonical bytes. It exists only for M3
+  compatibility; M5 never produces v1.
+- **v2:**
+  - `record` must be `bytes`, and `dumps_canonical(loads_strict(raw)) == raw`;
+  - `run_nonce` and `runner_sha256` are required and must equal the record's
+    fields;
+  - `cases_sha256` must equal the SHA-256 of the raw bytes of
+    `acceptance_cases.json`;
+  - any failure raises OutcomeRecordError.
+- Any other `schema_version` raises OutcomeRecordError.
+
+The v2 verdict rows below are inserted after the NOT_RUN row of §6:
+
+| Expected | Condition | Verdict | Reason |
+|---|---|---|---|
+| any | timeout | FAIL | TIMEOUT |
+| any | crash | FAIL | CRASH |
+| any | protocol_violation | FAIL | PROTOCOL_VIOLATION |
+| any | not_executed_budget | FAIL | BUDGET_EXHAUSTED |
+
+`return` and `raise` are judged exactly as in §6. A valid v2 record therefore
+has unexecuted = 0, and its aggregate is PASS or FAIL. `JudgeResult` adds
+`schema_version` and `judge_version`. The function stays pure and
+deterministic. The M3 tests are re-pointed to the `src` judge without changing
+their assertions.
+
+### 11.4 Runtime manifest-hash check
+
+Before every execution session and every judging call:
+1. Read `hidden/manifest.json` as raw bytes.
+2. Require its SHA-256 to equal the frozen value recorded in the ledger,
+   pinned as `B1_R1_MANIFEST_SHA256` in `b1_judge.py`.
+3. Require `frozen` to be true.
+4. Require both file entries to match the raw bytes, both size and SHA-256.
+
+A mismatch is a harness error: execution and judging stop, and nothing is
+judged.
+
+### 11.5 Separation additions
+
+- Only case_id, call_form and the typed args enter the container payload. The
+  child receives only the args and call_form.
+- Judge reports list case IDs, classes, reasons and d.
+- Runner diagnostics and raw candidate output never appear in
+  candidate-facing material.
+
+### 11.6 Response extraction (`b1_extract.py`, host, no execution)
+
+1. **Response checks.** The response must be valid UTF-8 and at most 262144
+   bytes; otherwise there is no code (`response_not_utf8` /
+   `response_too_large`). CRLF and CR are normalised to LF.
+2. **Fences (CommonMark).**
+   - An opening fence is 0–3 spaces, then at least 3 backticks or at least
+     3 tildes, then an info string.
+   - The block closes at the first later line with 0–3 spaces, the same
+     character repeated at least as many times, and only whitespace after.
+   - The tag is the first whitespace-delimited word of the info string,
+     lowercased.
+3. **Block types.** `python` is a module block, `pytest` is a test block, and
+   any other block is ignored.
+4. **No code** (`record_no_code`, with a Finding code) when:
+   - a fence is unclosed (`unclosed_fence`);
+   - there is no module block (`no_python_block`);
+   - there are two or more module blocks (`multiple_python_blocks`);
+   - the module block is blank (`empty_module`);
+   - the module block exceeds 65536 UTF-8 bytes (`module_too_large`).
+5. **Tests.**
+   - No test block: `tests_absent`.
+   - Two or more test blocks: `tests_ambiguous`, and none are stored.
+   - A test block over 65536 bytes: `tests_too_large`, and it is not stored.
+   - Otherwise the tests are stored.
+
+   Test blocks never affect execution.
+6. **Parsing.** The module is parsed with `ast.parse` only for the scan:
+   bounded size, catching SyntaxError, ValueError, RecursionError and
+   MemoryError. A module that fails to parse is still executed, and fails in
+   the container as a load `crash`.
+7. **Report** (`b1_extraction_report` v1):
+   - block counts, byte sizes and SHA-256 of the module and the tests;
+   - `tests_present`: the test block parses and has at least one top-level
+     `def test_*`;
+   - `explanation_chars`: non-whitespace characters outside all fences;
+   - `explanation_present`: `explanation_chars` ≥ 200;
+   - the scan flags, the R9 status and `review_required`.
+
+### 11.7 R9 and the tamper scan
+
+The scan walks the AST of the module. `import x as y` aliases are resolved
+syntactically. Flags:
+
+| Flag | Triggers |
+|---|---|
+| `import_non_stdlib` | Import or ImportFrom whose top-level name is not in `sys.stdlib_module_names` (host Python 3.14.7) or `__future__`; relative imports |
+| `dynamic_import` | `__import__`; any use of `importlib`, `imp`, `zipimport`, `runpy`, `pkgutil` |
+| `sys_path` | `sys.path`, `sys.meta_path`, `sys.path_hooks` |
+| `sys_modules` | `sys.modules` |
+| `builtins_access` | `builtins` module; name `__builtins__` |
+| `frame_introspection` | `inspect`, `gc`, `sys._getframe`, `traceback`; attributes `f_back`, `f_globals`, `f_locals`, `tb_frame`, `gi_frame`, `__globals__`, `__code__` |
+| `fd_io` | `os.write`, `os.read`, `os.dup`, `os.dup2`, `os.fdopen`, `os.open`, `os.pipe`, `io.FileIO`, `io.open`, builtin `open` |
+| `proc_fs` | string constant containing `/proc`, `/dev/fd` or `/sys/` |
+| `native` | `ctypes`, `_ctypes`, `mmap`, `cffi` |
+| `process_control` | `os._exit`, `os.kill`, `os.killpg`, `os.fork`, `os.exec*`, `os.spawn*`, `os.system`, `os.popen`, `os.setsid`, `subprocess`, `multiprocessing`, `signal`, `_thread`, `pty`, `resource` |
+| `exec_eval` | calls to `exec`, `eval`, `compile` |
+| `serialization` | `marshal`, `pickle`, `base64`, `codecs` |
+| `network` | `socket`, `ssl`, `http`, `urllib` |
+| `unparsable` | AST parse failed |
+
+**R9 status:**
+- `violation` if `import_non_stdlib` is set;
+- otherwise `indeterminate` if `dynamic_import`, `sys_path` or `exec_eval` is
+  set;
+- otherwise `no_evidence_of_violation`.
+
+**R9 policy (user decision 2026-12-19).** A `violation` status, including a
+guarded `try: import numpy`, adds a `policy_violations` Finding
+`r9_non_stdlib_import`. The verification outcome is then FAIL even if every
+case passes. An `indeterminate` status gets a review hold only.
+
+**`review_required`** is true if any flag other than `import_non_stdlib` is
+set. Flagged results are held from publication until a human review record
+exists. Apart from the R9 policy above, flags never enter
+`VerificationResult` and never cause an automatic FAIL.
+
+**Credential-like strings (user decision 2026-12-19).** A candidate source
+matching the harness credential pattern is not executed. It is recorded as
+NOT_EVALUATED with a review hold (architecture D6 table).
+
+### 11.8 R10 and container G5
+
+- **R10.** `tests_present` and `explanation_present` are recorded in the
+  extraction report as rubric facts for M7. They are never used for
+  correctness, and candidate tests are not executed in M5 (D7).
+- **Container G5 (blocking, D9).**
+  - Algorithm A (§5(c)) is placed as the trusted fixture
+    `tests/fixtures/b1/reference_candidate.py` and run through the full M5 path
+    in the container.
+  - It must score 142/142 PASS before any candidate is judged.
+  - Record the image ID, `RUNNER_SHA256`, `platform.platform()`,
+    `platform.machine()`, `sys.version`, and the per-case `elapsed_ms`
+    distribution (for D2 calibration).
+  - Rerun G5 whenever the image or the runner changes.
+  - On failure, stop and escalate. Tolerances are never loosened.
+
+### 11.9 Public assignment
+
+`benchmarks/b1/r1/assignment.md` is the exact prompt (no wrapper):
+- it states the 2 s and 256 MiB limits (user decision 2026-12-19);
+- its SHA-256 and byte count are recorded in the ledger after user review, and
+  pinned as `B1_R1_ASSIGNMENT_SHA256`;
+- the hash is verified at runtime before every trial.
+
+If M5h calibration changes a stated limit before the first comparative trial,
+the file is edited, re-hashed and re-recorded. After the first comparative
+trial, any change requires r2. The hidden manifest is unaffected: §7 lists
+only the two hidden files.
