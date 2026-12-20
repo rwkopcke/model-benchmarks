@@ -431,13 +431,26 @@ def test_cli_config_socket_env_and_host_are_exact(
         config.docker_env(Path("relative/docker-config"))
 
 
-def test_image_pin_validation_and_constant_placeholders(monkeypatch: Any) -> None:
+def test_image_pin_validation_and_constants(monkeypatch: Any) -> None:
     pin = ImagePin(_IMAGE_ID, _REPO_DIGEST)
     assert pin.image_id == _IMAGE_ID
     assert pin.repo_digest == _REPO_DIGEST
 
-    assert IMAGE_ID is None
-    assert IMAGE_REPO_DIGEST is None
+    assert IMAGE_ID == (
+        "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d"
+    )
+    assert IMAGE_REPO_DIGEST == (
+        "python@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d"
+    )
+    assert ImagePin.from_constants() == ImagePin(
+        "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d",
+        "python@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d",
+    )
+
+    monkeypatch.setattr(sandbox, "IMAGE_ID", None)
+    assert ImagePin.from_constants() is None
+    monkeypatch.setattr(sandbox, "IMAGE_ID", IMAGE_ID)
+    monkeypatch.setattr(sandbox, "IMAGE_REPO_DIGEST", None)
     assert ImagePin.from_constants() is None
 
     monkeypatch.setattr(sandbox, "IMAGE_ID", _IMAGE_ID)

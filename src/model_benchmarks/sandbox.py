@@ -67,14 +67,19 @@ class UnexecutedReason(StrEnum):
     RESULT_UNPARSEABLE = "result_unparseable"
 
 
-# Placeholder until the user supplies a value from `docker image inspect`
-# after pulling python:3.14.7-slim for linux/arm64.  While either value is
-# None, preflight must refuse with IMAGE_PIN_UNSET.
-IMAGE_ID: str | None = None
-# Placeholder until the user supplies a value from `docker image inspect`
-# after pulling python:3.14.7-slim for linux/arm64.  While either value is
-# None, preflight must refuse with IMAGE_PIN_UNSET.
-IMAGE_REPO_DIGEST: str | None = None
+# Values supplied by the user from `docker image inspect` of
+# python:3.14.7-slim for linux/arm64, recorded 2026-12-19 with Docker
+# 29.10.2 and Colima 0.10.3. With Docker's containerd image store, the image
+# ID equals the multi-platform index digest, so it matches the repo digest.
+# UNVERIFIED: creating a container by this ID, and the container-inspect
+# `Image` field; the real self-test (R12) confirms both. Changing either value
+# requires user approval and a new self-test run.
+IMAGE_ID: str | None = (
+    "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d"
+)
+IMAGE_REPO_DIGEST: str | None = (
+    "python@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d"
+)
 
 HARNESS_LABEL: tuple[str, str] = ("mb.harness", "model-benchmarks")
 PROFILE = "mb-sandbox"
