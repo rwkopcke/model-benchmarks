@@ -5127,3 +5127,27 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   edit allowances for M5 files (backup `~/opencode.jsonc.backup-2026-12-19-M5`).
 - Status: COMPLETE — accepted by orchestrator 2026-12-19. Next: M5b (judge
   to `src/`) and M5c (trusted runner).
+
+### Task MB-M5B-001 — B1 judge to `src`, outcome-set v2
+
+- Agent: junior-coder (configured `openrouter-direct/amazon/ergo-1.0`; runtime not verified).
+- Files: `src/model_benchmarks/b1_judge.py` (new), `tests/test_b1_acceptance.py` (judge definitions replaced by re-exports; reference generator and tests unchanged), `tests/test_b1_judge.py` (new). `tests/test_b1_acceptance_controls.py` untouched.
+- Adds `JUDGE_VERSION = 2`, `B1_R1_MANIFEST_SHA256`, `B1_R1_ASSIGNMENT_SHA256`, `AssetIntegrityError`, `verify_manifest`, `verify_assignment`, four v2 reason codes, `JudgeResult.schema_version`/`judge_version`. v2 requires canonical bytes, `run_nonce`, `runner_sha256` and keyword `cases_raw` (hashed and required to parse equal to `cases`).
+- Correction 1 (tester finding): bind `cases_raw` to `cases`; boundary tests for every §11.2 runner/diagnostics bound.
+- Status: COMPLETE — accepted by orchestrator 2026-12-20.
+
+### Task MB-M5C-001 — trusted B1 runner
+
+- Agent: senior-coder (configured `openai-direct/gpt-6.1-sol`; runtime not verified). First run blocked by denied version-probe commands (tooling, not an implementation attempt); resumed with gate commands only.
+- Files: `src/model_benchmarks/b1_runner_source.py` (new), `tests/test_b1_runner.py` (new), `tests/fixtures/b1/*` (8 trusted benign fixtures).
+- `RUNNER_SHA256` = `8554f486c761050a58bebee0b33b1b194577c212a3219a144efa830d666be74f` (whole module text including `CHILD_SOURCE`; pinned in tests). Any runner change requires a new container G5 run.
+- Interpretations accepted: refusal nonce empty when the payload nonce is invalid; `respawn_limit` reported with phase `load`; output trimming clears notes/stderr values but keeps keys; `descendants_killed` counts successful kill signals, not confirmed deaths; a spawn `OSError` crashes the runner (host D6 → FAIL `runner_disrupted`).
+- Correction 1 (tester finding): `_float_hex` catches `OverflowError` so a malformed child float yields `protocol_violation`/`bad_fields` instead of crashing the runner.
+
+### Verification MB-M5BC-VERIFY-001 (M5b + M5c)
+
+- Tester (configured `openai-direct/gpt-6.1-terra`; runtime not verified). First pass FAIL: (1) child float `OverflowError` escaped the runner; (2) `cases_raw` not bound to `cases`; kill-count accuracy reclassified non-blocking (diagnostics never judged). Re-verification after correction 1: PASS.
+- Gate (orchestrator and tester, independently, 2026-12-20): `ruff format --check .` 80 files already formatted; `ruff check .` All checks passed!; `mypy` Success: no issues found in 52 source files; `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3490 passed.
+- Non-blocking: v2 `cases_raw == cases` uses Python equality (True == 1); host D6 classification and the per-call manifest check are M5e obligations.
+- NOT RUN (M5h, user): real `prctl` hardening, `/proc` descendant cleanup, adversarial signals/suspension, container G5.
+- Next: M5d (response extraction and tamper scan; requires a user decision on a narrow `tests/test_schema.py` exemption for `pickle`/`marshal`).

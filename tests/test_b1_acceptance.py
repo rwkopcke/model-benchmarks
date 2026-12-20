@@ -1,4 +1,7 @@
-"""Independent, host-only B1 reference and inert-record judge (no candidate code).
+"""Independent, host-only B1 reference (no candidate code).
+
+The inert-record judge now lives in ``model_benchmarks.b1_judge``; this module
+re-exports its public API for the independent controls.
 
 Public API for independent controls:
 ``load_hidden_assets() -> tuple[JSONObject, JSONObject, JSONObject]`` returns
@@ -19,7 +22,6 @@ No tester generator is imported or consulted. Hidden data remain host-only.
 
 import math
 import re
-import struct
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date
@@ -32,19 +34,48 @@ from decimal import (
     Overflow,
     localcontext,
 )
-from enum import StrEnum
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 import pytest
 
 from model_benchmarks import jsonio
+from model_benchmarks.b1_judge import (
+    Aggregate,
+    CaseVerdict,
+    Counts,
+    JudgeResult,
+    OutcomeRecordError,
+    Reason,
+    Verdict,
+    _array,
+    _fields,
+    _hex,
+    _integer,
+    _obj,
+    _rows,
+    _text,
+    judge,
+    load_hidden_assets,
+    ordinal,
+)
+
+__all__ = [
+    "Aggregate",
+    "CaseVerdict",
+    "Counts",
+    "JudgeResult",
+    "OutcomeRecordError",
+    "Reason",
+    "Verdict",
+    "judge",
+    "load_hidden_assets",
+    "ordinal",
+]
 
 type JSONObject = dict[str, jsonio.JSONValue]
-type Verdict = Literal["PASS", "FAIL", "UNEXECUTED"]
-type Aggregate = Literal["PASS", "FAIL", "NOT_EVALUATED"]
 
 ASSET_DIR = Path(__file__).resolve().parents[1] / "benchmarks/b1/r1/hidden"
 POLICY: JSONObject = {
@@ -59,255 +90,6 @@ MAX_EXACT = Fraction(MAX_FLOAT)
 MIN_NORMAL = float.fromhex("0x1.0000000000000p-1022")
 MARGIN = Fraction(1, 10**60)
 K_MAX = 20000
-
-
-class Reason(StrEnum):
-    MISSING_OUTCOME = "MISSING_OUTCOME"
-    NOT_RUN = "NOT_RUN"
-    EXPECTED_VALUE_GOT_EXCEPTION = "EXPECTED_VALUE_GOT_EXCEPTION"
-    WRONG_RETURN_TYPE = "WRONG_RETURN_TYPE"
-    NONFINITE_RETURN = "NONFINITE_RETURN"
-    ZERO_FOR_NONZERO = "ZERO_FOR_NONZERO"
-    SIGN_ERROR = "SIGN_ERROR"
-    NOT_EXACT = "NOT_EXACT"
-    ULP_EXCEEDED = "ULP_EXCEEDED"
-    OK = "OK"
-    EXPECTED_VALUE_ERROR_GOT_RETURN = "EXPECTED_VALUE_ERROR_GOT_RETURN"
-    EXPECTED_OVERFLOW_GOT_RETURN = "EXPECTED_OVERFLOW_GOT_RETURN"
-    WRONG_EXCEPTION_TYPE = "WRONG_EXCEPTION_TYPE"
-
-
-class OutcomeRecordError(ValueError):
-    """The entire inert record is invalid; no case counts were produced."""
-
-
-@dataclass(frozen=True)
-class Counts:
-    total: int
-    passed: int
-    failed: int
-    unexecuted: int
-
-
-@dataclass(frozen=True)
-class CaseVerdict:
-    case_id: str
-    verdict: Verdict
-    reason: Reason
-    d: int | None
-
-
-@dataclass(frozen=True)
-class JudgeResult:
-    outcome: Aggregate
-    counts: Counts
-    per_class: dict[str, Counts]
-    verdicts: tuple[CaseVerdict, ...]
-
-
-def _obj(value: object) -> JSONObject:
-    if type(value) is not dict:
-        raise ValueError("expected object")
-    return cast(JSONObject, value)
-
-
-def _array(value: object) -> list[jsonio.JSONValue]:
-    if type(value) is not list:
-        raise ValueError("expected array")
-    return cast(list[jsonio.JSONValue], value)
-
-
-def _text(value: object) -> str:
-    if type(value) is not str:
-        raise ValueError("expected string")
-    return value
-
-
-def _integer(value: object) -> int:
-    if type(value) is not int:
-        raise ValueError("expected integer")
-    return value
-
-
-def _fields(obj: JSONObject, names: str) -> None:
-    if set(obj) != set(names.split()):
-        raise ValueError("unknown or missing fields")
-
-
-def _hex(value: object) -> float:
-    text = _text(value)
-    number = float.fromhex(text)
-    if number.hex() != text:
-        raise ValueError("noncanonical float hex")
-    return number
-
-
-def _rows(document: JSONObject, key: str) -> list[JSONObject]:
-    return [_obj(row) for row in _array(document[key])]
-
-
-def load_hidden_assets() -> tuple[JSONObject, JSONObject, JSONObject]:
-    """Read fresh strict-JSON documents: (manifest, cases, expected)."""
-    return (
-        _obj(jsonio.loads_strict((ASSET_DIR / "manifest.json").read_bytes())),
-        _obj(jsonio.loads_strict((ASSET_DIR / "acceptance_cases.json").read_bytes())),
-        _obj(jsonio.loads_strict((ASSET_DIR / "expected_results.json").read_bytes())),
-    )
-
-
-def ordinal(value: float) -> int:
-    """IEEE ordinal, identifying signed zeros as specified in §5."""
-    bits = int.from_bytes(struct.pack(">d", value), "big")
-    magnitude = bits & 0x7FFF_FFFF_FFFF_FFFF
-    return -magnitude if bits >> 63 else magnitude
-
-
-def _validate_record(record: JSONObject, cases: JSONObject) -> dict[str, JSONObject]:
-    _fields(
-        record,
-        "record_type schema_version benchmark_id revision cases_sha256 outcomes",
-    )
-    for key, target in (
-        ("record_type", "b1_outcome_set"),
-        ("schema_version", 1),
-        ("benchmark_id", "b1"),
-        ("revision", 1),
-    ):
-        if type(record[key]) is not type(target) or record[key] != target:
-            raise ValueError("wrong record identity")
-    if record["cases_sha256"] != jsonio.sha256_hex(jsonio.dumps_pretty(cases)):
-        raise ValueError("cases hash mismatch")
-    ids = {_text(c["case_id"]) for c in _rows(cases, "cases")}
-    indexed: dict[str, JSONObject] = {}
-    for item in _rows(record, "outcomes"):
-        case_id = _text(item.get("case_id"))
-        if case_id not in ids or case_id in indexed:
-            raise ValueError("unknown or duplicate case id")
-        kind = item.get("kind")
-        if kind == "return":
-            _fields(item, "case_id kind value_type float_hex type_name")
-            if len(_text(item["type_name"])) > 200:
-                raise ValueError("type name too long")
-            if item["value_type"] == "float":
-                _hex(item["float_hex"])
-            elif item["value_type"] != "other" or item["float_hex"] is not None:
-                raise ValueError("inconsistent return fields")
-        elif kind == "raise":
-            _fields(
-                item, "case_id kind exception_type is_value_error is_overflow_error"
-            )
-            if len(_text(item["exception_type"])) > 200:
-                raise ValueError("exception name too long")
-            if any(
-                type(item[k]) is not bool
-                for k in ("is_value_error", "is_overflow_error")
-            ):
-                raise ValueError("exception flags must be booleans")
-        elif kind == "not_run":
-            _fields(item, "case_id kind reason")
-            if item["reason"] not in (
-                "harness_error",
-                "import_failure",
-                "not_attempted",
-            ):
-                raise ValueError("unknown not_run reason")
-        else:
-            raise ValueError("unknown outcome kind")
-        indexed[case_id] = item
-    return indexed
-
-
-def _verdict(expected: JSONObject, actual: JSONObject | None) -> CaseVerdict:
-    reason = Reason.OK
-    d: int | None = None
-    status: Verdict = "FAIL"
-    if actual is None:
-        reason, status = Reason.MISSING_OUTCOME, "UNEXECUTED"
-    elif actual["kind"] == "not_run":
-        reason, status = Reason.NOT_RUN, "UNEXECUTED"
-    elif expected["expect"] == "value":
-        if actual["kind"] == "raise":
-            reason = Reason.EXPECTED_VALUE_GOT_EXCEPTION
-        elif actual["value_type"] == "other":
-            reason = Reason.WRONG_RETURN_TYPE
-        else:
-            candidate = _hex(actual["float_hex"])
-            reference = _hex(expected["rounded_hex"])
-            rule = expected["match"]
-            if math.isfinite(candidate) and rule == "ulp":
-                d = abs(ordinal(candidate) - ordinal(reference))
-            if not math.isfinite(candidate):
-                reason = Reason.NONFINITE_RETURN
-            elif reference > 0 and candidate == 0:
-                reason = Reason.ZERO_FOR_NONZERO
-            elif candidate < 0 or (
-                rule == "zero_pos" and math.copysign(1, candidate) < 0
-            ):
-                reason = Reason.SIGN_ERROR
-            elif rule in ("exact", "zero_pos", "zero_any") and not (
-                candidate == 0
-                if rule == "zero_any"
-                else float(candidate).hex() == float(reference).hex()
-            ):
-                reason = Reason.NOT_EXACT
-            elif rule == "ulp" and d is not None and d > _integer(expected["tol_ulps"]):
-                reason = Reason.ULP_EXCEEDED
-    elif actual["kind"] == "return":
-        reason = (
-            Reason.EXPECTED_VALUE_ERROR_GOT_RETURN
-            if expected["expect"] == "value_error"
-            else Reason.EXPECTED_OVERFLOW_GOT_RETURN
-        )
-    elif not (
-        actual["is_value_error"] and not actual["is_overflow_error"]
-        if expected["expect"] == "value_error"
-        else actual["is_overflow_error"] and not actual["is_value_error"]
-    ):
-        reason = Reason.WRONG_EXCEPTION_TYPE
-    if reason == Reason.OK:
-        status = "PASS"
-    return CaseVerdict(_text(expected["case_id"]), status, reason, d)
-
-
-def _counts(verdicts: list[CaseVerdict]) -> Counts:
-    counts = Counter(v.verdict for v in verdicts)
-    return Counts(len(verdicts), counts["PASS"], counts["FAIL"], counts["UNEXECUTED"])
-
-
-def judge(
-    record: bytes | str | JSONObject, cases: JSONObject, expected: JSONObject
-) -> JudgeResult:
-    """Validate an inert §6 record, then return deterministic ordered verdicts.
-
-    All inputs are untouched. Object records traverse the same strict JSON
-    loader as bytes records. No filesystem or candidate execution is involved.
-    """
-    try:
-        encoded = (
-            record
-            if isinstance(record, (bytes, str))
-            else jsonio.dumps_canonical(record)
-        )
-        parsed = _obj(jsonio.loads_strict(encoded))
-        actual = _validate_record(parsed, cases)
-    except (ValueError, TypeError, ArithmeticError, RecursionError) as exc:
-        raise OutcomeRecordError("invalid B1 outcome record") from exc
-    verdicts = [
-        _verdict(row, actual.get(_text(row["case_id"])))
-        for row in _rows(expected, "results")
-    ]
-    counts = _counts(verdicts)
-    classes = {
-        _text(c["case_id"]): _text(c["case_class"]) for c in _rows(cases, "cases")
-    }
-    per_class = {
-        name: _counts([v for v in verdicts if classes[v.case_id] == name])
-        for name in sorted(set(classes.values()))
-    }
-    outcome: Aggregate = (
-        "FAIL" if counts.failed else "NOT_EVALUATED" if counts.unexecuted else "PASS"
-    )
-    return JudgeResult(outcome, counts, per_class, tuple(verdicts))
 
 
 def _context(precision: int) -> Context:

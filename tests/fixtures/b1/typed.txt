@@ -1,0 +1,3 @@
+# Trusted synthetic type decoding and call-form probe.
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    return nominal_rate, periods_per_year

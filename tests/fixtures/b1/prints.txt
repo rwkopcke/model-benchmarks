@@ -1,0 +1,10 @@
+# Trusted bounded output, far below pipe capacity and container limits.
+import sys
+
+print("ignored load stdout")
+print("é" * 1600, file=sys.stderr)
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    print("ignored call stdout")
+    print("call stderr", file=sys.stderr)
+    return nominal_rate

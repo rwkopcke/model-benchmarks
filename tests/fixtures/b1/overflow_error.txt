@@ -1,0 +1,3 @@
+# Trusted benign exception fixture.
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    raise OverflowError("synthetic")

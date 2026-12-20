@@ -1,0 +1,2 @@
+# Trusted intentional syntax error; kept as text, not a collected Python file.
+def nominal_to_effective_rate(:
