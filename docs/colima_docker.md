@@ -1,3 +1,22 @@
+**Rerun the self-test after any update to Colima or Docker, or any change to the image or the sandbox settings.**
+``
+richardkopcke@RICHARDs-MacBook-Pro model-benchmarks % cd /Users/richardkopcke/dev/zed/model-benchmarks
+uv run --locked --no-sync --offline python -m model_benchmarks.sandbox_selftest --execute
+echo "exit code: $?"
+ls -t results/sandbox-selftest | head -1
+
+*Sandbox self-test: PASS=53 FAIL=0 NOT_RUN=0; exit=0
+exit code: 0
+20261220T021319Z-cc15bd6fb86a40c2b50758eff771b4cc*
+``
+<br>
+
+**Stop colima when you’re not using it:**
+`colima stop --profile mb-sandbox` 
+**Start it again:** 
+`colima start --profile mb-sandbox`
+<br>
+
 **The case for Colima + Docker in one line:** we're running code written by an AI we don't trust, so it has to run somewhere it can't reach anything we care about.
 
 **Why the features matter:**
