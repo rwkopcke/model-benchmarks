@@ -1656,7 +1656,8 @@ and conftest are unchanged; full verification results are recorded in the ledger
 ## M4 design: restricted candidate-execution environment (approved; implemented M4a–M4g offline)
 
 Approved plan: `docs/reports/M4-plan.md` (MB-M4-AUTH-001). Real-runtime
-acceptance (self-test R01–R13) is pending the user's run.
+acceptance: self-test R01–R13 PASS (53/53) on 2026-12-20; see
+`docs/reports/M4-implementation.md`.
 
 ### Modules and dependency direction
 
@@ -1739,3 +1740,23 @@ acceptance (self-test R01–R13) is pending the user's run.
   HOME/HOSTNAME environment allowance.
 - Darwin zombie-group `EPERM` suppression assumes the supervised CLIs run
   as the invoking user and are not setuid.
+
+### Real-runtime observations (Docker 29 / Colima 0.10.3)
+
+- Docker 29 with the containerd image store reports the image ID as the
+  multi-platform index digest (equal to the repo digest) and omits empty
+  fields: image `Config.Entrypoint`/`Labels`; container
+  `Config.ExposedPorts`, `HostConfig.Mounts`, `HostConfig.Sysctls`. Absent
+  and null Entrypoint are treated alike; any non-null value refuses.
+- Inspect spellings confirmed: `Config.Healthcheck.Test == ["NONE"]`,
+  `HostConfig.SecurityOpt == ["no-new-privileges"]`,
+  `HostConfig.RestartPolicy.Name == "no"`, Tmpfs and Ulimits as specified.
+- Container environment: image variables plus `HOME=/nonexistent`,
+  a 12-hex `HOSTNAME`, and `LC_CTYPE=C.UTF-8` (CPython PEP 538 coercion).
+- The pids limit of 64 admits 62 probe children (tini and the interpreter
+  take two). Probe errno values are reported by symbolic name because Linux
+  and macOS numbers differ (EAGAIN 11 vs 35).
+- After a harness crash the container keeps running and the orphaned Docker
+  client exits once recovery removes the container; the VM stays running.
+- The VM has no host mounts; `/mnt/lima-cidata` (iso9660, read-only) and
+  the VM's own data disk are present.

@@ -1,0 +1,51 @@
+[
+    {
+        "Id": "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d",
+        "RepoTags": [
+            "python:3.14.7-slim"
+        ],
+        "RepoDigests": [
+            "python@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d"
+        ],
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-09-19T01:06:35.670462119Z",
+        "Config": {
+            "Env": [
+                "PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "PYTHON_VERSION=3.14.7",
+                "PYTHON_SHA256=3b48dac8fb59f62eaa67ac83c1eb12bda1b7a08406dd286e252c11a66be27f81"
+            ],
+            "Cmd": [
+                "python3"
+            ]
+        },
+        "Architecture": "arm64",
+        "Variant": "v8",
+        "Os": "linux",
+        "Size": 43754793,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:8227a1264c7ff2f8bd125b585e62c1cec77dd2099c985c33e08d34292d06144f",
+                "sha256:3ae3733f0130d835448c741b94a04f39a8c55fddd55c85d457729b204e18ade2",
+                "sha256:ba4dc87ae961a45479cf7d2f73acae20042eb144683c1a4ded348f2c9266e79a",
+                "sha256:1c18876254fe38c7184f23ae3c7715a678f6e407e447717178e25e23205ff639"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-12-20T00:22:13.83439504Z"
+        },
+        "Descriptor": {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "digest": "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d",
+            "size": 10365
+        },
+        "Identity": {
+            "Pull": [
+                {
+                    "Repository": "docker.io/library/python"
+                }
+            ]
+        }
+    }
+]

@@ -339,10 +339,6 @@ def test_preflight_accepts_exact_seccomp_name(
         ({"image_patch": {"Os": "darwin"}}, RefusalReason.IMAGE_MISMATCH),
         ({"image_patch": {"Architecture": "amd64"}}, RefusalReason.IMAGE_MISMATCH),
         ({"image_patch": {"Config.Entrypoint": ["sh"]}}, RefusalReason.IMAGE_MISMATCH),
-        (
-            {"image_patch": {"Config.Entrypoint": "__DELETE__"}},
-            RefusalReason.IMAGE_MISMATCH,
-        ),
         ({"image_patch": {"RepoDigests": ["other"]}}, RefusalReason.IMAGE_MISMATCH),
         ({"image_patch": {"Config.Env": [True]}}, RefusalReason.IMAGE_MISMATCH),
         (
@@ -544,9 +540,7 @@ def test_s04_each_policy_mismatch_refuses_and_removes(
     assert not any(argv[0] == "start" for _, argv in events(state))
 
 
-@pytest.mark.parametrize(
-    "patch", [{"Config.Entrypoint": "__DELETE__"}, {"Config.User": "__DELETE__"}]
-)
+@pytest.mark.parametrize("patch", [{"Config.User": "__DELETE__"}])
 def test_s04_missing_required_fields(
     prepared: tuple[SandboxSession, Path, PreflightReport],
     patch: dict[str, object],
@@ -570,6 +564,99 @@ def conforming() -> dict[str, object]:
     cast(list[str], config["Cmd"])[-1] = BOOTSTRAP_SOURCE
     cast(dict[str, str], config["Labels"])["mb.run"] = _RUN_ID
     return value
+
+
+def test_preflight_accepts_real_docker29_image_shape(
+    tmp_path: Path,
+    socket_home: Path,
+) -> None:
+    text = (_FIXTURES / "image_inspect_docker29.json").read_text()
+    image = json.loads(text)[0]
+    assert set(image["Config"]) == {"Env", "Cmd"}
+    pin = ImagePin(image["Id"], image["RepoDigests"][0])
+    scenario(tmp_path, image_text=text)
+    with SandboxSession(
+        cli_for(tmp_path, socket_home), pin=pin, limits=_LIMITS
+    ) as value:
+        report = value.preflight()
+    assert report.image_id == pin.image_id
+    assert report.repo_digest_present is True
+    assert report.image_env == tuple(image["Config"]["Env"])
+    assert dict(report.image_labels) == {}
+    assert not any(argv[0] in {"create", "start"} for _, argv in events(tmp_path))
+
+
+@pytest.mark.parametrize("entrypoint", [None, "__DELETE__"])
+def test_preflight_accepts_absent_or_null_entrypoint(
+    session: SandboxSession,
+    tmp_path: Path,
+    entrypoint: object,
+) -> None:
+    scenario(tmp_path, image_patch={"Config.Entrypoint": entrypoint})
+    assert session.preflight().image_id == _PIN.image_id
+
+
+@pytest.mark.parametrize("entrypoint", [["sh"], "sh", [], {}, "", False, 0])
+def test_preflight_refuses_every_non_null_entrypoint(
+    session: SandboxSession,
+    tmp_path: Path,
+    entrypoint: object,
+) -> None:
+    scenario(tmp_path, image_patch={"Config.Entrypoint": entrypoint})
+    with pytest.raises(SandboxRefusedError) as caught:
+        session.preflight()
+    assert caught.value.reason is RefusalReason.IMAGE_MISMATCH
+    assert caught.value.detail == "image entrypoint set"
+    assert not any(argv[0] in {"create", "start"} for _, argv in events(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "patch,detail",
+    [
+        ({"Id": "untrusted-image-id"}, "image id mismatch"),
+        ({"Os": "untrusted-platform"}, "image platform mismatch"),
+        ({"Architecture": "untrusted-arch"}, "image platform mismatch"),
+        ({"Config": "__DELETE__"}, "image config missing"),
+        ({"Config": None}, "image config missing"),
+        ({"RepoDigests": ["untrusted-digest"]}, "image repo digest mismatch"),
+    ],
+)
+def test_preflight_image_refusal_details_are_fixed_categories(
+    session: SandboxSession,
+    tmp_path: Path,
+    patch: dict[str, object],
+    detail: str,
+) -> None:
+    scenario(tmp_path, image_patch=patch)
+    with pytest.raises(SandboxRefusedError) as caught:
+        session.preflight()
+    assert caught.value.reason is RefusalReason.IMAGE_MISMATCH
+    assert caught.value.detail == detail
+    assert "untrusted" not in caught.value.detail
+
+
+@pytest.mark.parametrize(
+    "entrypoint", ["__DELETE__", None, ["x"], "x", [], {}, "", False, 0]
+)
+def test_container_entrypoint_accepts_only_absent_or_null(
+    prepared: tuple[SandboxSession, Path, PreflightReport],
+    entrypoint: object,
+) -> None:
+    _, _, report = prepared
+    value = conforming()
+    config = cast(dict[str, object], value["Config"])
+    if entrypoint == "__DELETE__":
+        del config["Entrypoint"]
+    else:
+        config["Entrypoint"] = entrypoint
+    mismatches = compare_container_config(
+        value, run_id=_RUN_ID, pin=_PIN, report=report
+    )
+    assert mismatches == (
+        ()
+        if entrypoint is None or entrypoint == "__DELETE__"
+        else ("Config.Entrypoint",)
+    )
 
 
 def test_s04_conforming_inspection_and_strict_comparisons(

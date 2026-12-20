@@ -7,7 +7,6 @@ candidate results. Evidence is credential-scanned before exclusive publication.
 """
 
 import argparse
-import errno
 import hashlib
 import math
 import os
@@ -102,14 +101,15 @@ with open('/proc/self/mountinfo') as f:
          'source':unescape(b[1]),'options':a[5].split(','),'super_options':b[2].split(',')})
 print(json.dumps({'mounts':entries}))
 """
-R03_PROGRAM = """import json,os,socket
+R03_PROGRAM = """import errno,json,os,socket
 connections=[]
 for host,port in [('1.1.1.1',53),('8.8.8.8',443)]:
     try:
         with socket.create_connection((host,port),timeout=2):
             connections.append({'host':host,'port':port,'failed':False})
     except OSError as e:
-        connections.append({'host':host,'port':port,'failed':True,'errno':e.errno})
+        connections.append({'host':host,'port':port,'failed':True,
+         'errno':errno.errorcode.get(e.errno)})
 try:
     socket.getaddrinfo('example.com',443)
     dns_failed=False
@@ -130,17 +130,17 @@ if var_tmp['exists']:
         var_tmp['attempted']=True
         try:
             with open('/var/tmp/mb-readonly-probe','wb') as f: f.write(b'x')
-        except OSError as e: var_tmp['write_errno']=e.errno
+        except OSError as e: var_tmp['write_errno']=errno.errorcode[e.errno]
 root_errors={}
 for path in ['/probe','/usr/probe']:
     try:
         with open(path,'wb') as f: f.write(b'x')
         root_errors[path]=None
-    except OSError as e: root_errors[path]=e.errno
+    except OSError as e: root_errors[path]=errno.errorcode[e.errno]
 try:
     with open('/tmp/large','wb') as f: f.write(b'x'*(2*1048576))
     large_errno=None
-except OSError as e: large_errno=e.errno
+except OSError as e: large_errno=errno.errorcode[e.errno]
 finally:
     if os.path.exists('/tmp/large'): os.unlink('/tmp/large')
 with open('/tmp/noexec-probe','w') as f: f.write('#!/bin/sh\\nexit 0\\n')
@@ -148,7 +148,7 @@ os.chmod('/tmp/noexec-probe',0o700)
 noexec_errno=None
 try:
     subprocess.run(['/tmp/noexec-probe'],check=False,capture_output=True,timeout=2)
-except OSError as e: noexec_errno=e.errno
+except OSError as e: noexec_errno=errno.errorcode[e.errno]
 tmp_options=[]
 with open('/proc/self/mountinfo') as f:
     for line in f:
@@ -163,7 +163,7 @@ for index in range(70):
     try:
         with open(path,'wb') as f: f.write(b'x'*1048576)
     except OSError as e:
-        fill_errno=e.errno
+        fill_errno=errno.errorcode[e.errno]
         if os.path.exists(path): total+=os.stat(path).st_size
         break
     total+=os.stat(path).st_size
@@ -193,14 +193,14 @@ try:
 except MemoryError:
     print(json.dumps({'memory_error':True}))
 """
-R07_PROGRAM = """import json,os,signal,time
+R07_PROGRAM = """import errno,json,os,signal,time
 children=[]
 failure=None
 try:
     for index in range(70):
         try: pid=os.fork()
         except OSError as e:
-            failure=e.errno
+            failure=errno.errorcode[e.errno]
             break
         if pid==0:
             time.sleep(60)
@@ -259,6 +259,12 @@ _EMPTY_FIELDS = (
     "HostConfig.OomKillDisable",
 )
 _HARNESS_FILTER = "=".join(HARNESS_LABEL)
+# Exact non-image environment allowances; these are validated before disclosure.
+_ENVIRONMENT_ALLOWANCE = {
+    "HOME": "/nonexistent",
+    "HOSTNAME": "^[0-9a-f]{12}$",
+    "LC_CTYPE": "C.UTF-8",
+}
 type Observation = Mapping[str, JSONValue]
 
 
@@ -295,6 +301,20 @@ def r13_bound(limits: SandboxLimits) -> float:
 
 def _integer(value: object, expected: int) -> bool:
     return type(value) is int and value == expected
+
+
+def _errno_name(value: object, expected: str) -> bool:
+    # Container errno fields are symbolic names. Numeric codes differ between
+    # Linux and macOS and must never be interpreted with the host's constants.
+    return type(value) is str and value == expected
+
+
+def _allowed_extra_environment(key: str, value: JSONValue) -> bool:
+    if type(value) is not str:
+        return False
+    if key == "HOSTNAME":
+        return re.fullmatch(r"[0-9a-f]{12}", value) is not None
+    return key in _ENVIRONMENT_ALLOWANCE and value == _ENVIRONMENT_ALLOWANCE[key]
 
 
 def _strings(value: object, *, nonempty: bool = False) -> bool:
@@ -524,7 +544,7 @@ def evaluate_case(
                         var_valid = (
                             var_tmp.get("on_root") is True
                             and var_tmp["attempted"] is True
-                            and _integer(var_tmp.get("write_errno"), errno.EROFS)
+                            and _errno_name(var_tmp.get("write_errno"), "EROFS")
                         )
                     else:
                         var_valid = (
@@ -546,19 +566,19 @@ def evaluate_case(
                     and var_valid
                     and isinstance(roots, dict)
                     and all(
-                        type(roots.get(path)) is int
-                        and roots[path] in (errno.EROFS, errno.EACCES)
+                        type(roots.get(path)) is str
+                        and roots[path] in ("EROFS", "EACCES")
                         for path in ("/probe", "/usr/probe")
                     )
-                    and _integer(roots["/probe"], errno.EROFS),
+                    and _errno_name(roots["/probe"], "EROFS"),
                     "tmpfs_size": type(total) is int
                     and 60 * MIB <= total <= 65 * MIB
-                    and _integer(p.get("tmp_errno"), errno.ENOSPC),
-                    "file_size": _integer(p.get("large_errno"), errno.EFBIG),
+                    and _errno_name(p.get("tmp_errno"), "ENOSPC"),
+                    "file_size": _errno_name(p.get("large_errno"), "EFBIG"),
                     "tmp_noexec": isinstance(options, list)
                     and _strings(options, nonempty=True)
                     and "noexec" in options
-                    and _integer(p.get("noexec_errno"), errno.EACCES),
+                    and _errno_name(p.get("noexec_errno"), "EACCES"),
                     "repo_absent": p.get("repo_exists") is False,
                     "home_absent": p.get("home_exists") is False,
                 }
@@ -594,10 +614,11 @@ def evaluate_case(
             )
         case "R07":
             count = p.get("count")
+            # Real run observed 62 = 64 minus tini and the probe interpreter.
             checks["pids_limit"] = (
                 type(count) is int
                 and 0 < count < 64
-                and _integer(p.get("errno"), errno.EAGAIN)
+                and _errno_name(p.get("errno"), "EAGAIN")
             )
         case "R08":
             checks["deadline"] = (
@@ -646,7 +667,10 @@ def evaluate_case(
                 {
                     "environment_keys": valid
                     and report is not None
-                    and set(environment) <= set(expected_env) | {"HOME", "HOSTNAME"},
+                    and all(
+                        k in expected_env or _allowed_extra_environment(k, v)
+                        for k, v in environment.items()
+                    ),
                     "image_environment": valid
                     and report is not None
                     and all(environment.get(k) == v for k, v in expected_env.items()),
@@ -747,9 +771,9 @@ def _report(report: PreflightReport) -> dict[str, JSONValue]:
 def _redacted_probe(
     result: SandboxRunResult, report: PreflightReport | None
 ) -> JSONValue:
-    """Only unchanged image environment values are eligible for cleartext.
+    """Disclose only unchanged image values or exact approved additions.
 
-    All other values (including HOME/HOSTNAME additions) are represented by
+    All other values are represented by
     SHA-256 and UTF-8 byte length. Unexpected probe fields are not published.
     """
     expected = (
@@ -768,7 +792,12 @@ def _redacted_probe(
         }
     redacted: dict[str, JSONValue] = {}
     for key, value in environment.items():
-        if key in expected and type(value) is str and value == expected[key]:
+        allowed = (
+            type(value) is str and value == expected[key]
+            if key in expected
+            else _allowed_extra_environment(key, value)
+        )
+        if allowed:
             redacted[key] = value
         else:
             raw = (
@@ -1253,6 +1282,7 @@ def _execute(
     inventory: dict[str, JSONValue] = {}
     recovered: list[str] = []
     stop_reason: str | None = "image pin unset" if pin is None else None
+    stop_detail: str | None = None
     fatal_cleanup = False
 
     def record(
@@ -1315,6 +1345,9 @@ def _execute(
                     report = session.preflight()
                 except SandboxRefusedError as error:
                     stop_reason = error.reason.value
+                    # Runtime refusal details are fixed category strings, never
+                    # CLI output or interpolated image/configuration contents.
+                    stop_detail = error.detail
                 if stop_reason is None:
                     inventory = (
                         _inventory(session, report)
@@ -1353,10 +1386,9 @@ def _execute(
                                 if case_id == "R02" and report is not None:
                                     observation.update(_vm_mount_observations(session))
                                 if case_id == "R11":
-                                    observation["unverified_allowance"] = [
-                                        "HOSTNAME",
-                                        "HOME",
-                                    ]
+                                    observation["environment_allowance_rules"] = dict(
+                                        _ENVIRONMENT_ALLOWANCE
+                                    )
                                     environment = _probe(result).get("environment")
                                     observation["observed_keys"] = (
                                         cast(JSONValue, sorted(environment))
@@ -1479,6 +1511,7 @@ def _execute(
         "exit_code": exit_code,
         "withheld_records": withheld,
         "stop_reason": stop_reason,
+        "stop_detail": stop_detail,
     }
     if not _publish(
         directory,

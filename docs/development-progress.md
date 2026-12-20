@@ -5038,3 +5038,49 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   `uv run --locked --no-sync --offline python -m model_benchmarks.sandbox_selftest --execute`.
   Then: review the evidence, resolve UNVERIFIED assumptions, and save
   `docs/reports/M4-implementation.md`.
+
+### Task MB-M4-PIN-001 — image pin
+
+- Agent: junior-coder; configured `openrouter-direct/amazon/ergo-1.0`;
+  runtime not verified. Set `IMAGE_ID`/`IMAGE_REPO_DIGEST` to the user's
+  values (`sha256:51dafde8…5b3d`, `python@sha256:51dafde8…5b3d`); policy test
+  asserts the literals. Gate PASS (3289 passed). Independent verification
+  waived (constants only; validated by the real run). COMPLETE.
+
+### Task MB-M4-FIX-001 — absent image/container Entrypoint
+
+- Cause: real run 1 refused `image_mismatch`; Docker 29.10.2 omits empty
+  `Config.Entrypoint`. Absent now equals null; any non-null refuses.
+  Specific fixed refusal details; `stop_detail` in the self-test summary.
+- Agent: senior-coder; configured `openai-direct/gpt-6.1-sol`; runtime not
+  verified. Files: `sandbox_runtime.py`, `sandbox_selftest.py`,
+  `tests/test_sandbox_runtime.py`, `tests/test_sandbox_selftest.py`,
+  `tests/fixtures/sandbox/image_inspect_docker29.json` (new).
+- Verification: orchestrator diff review; gate rerun by orchestrator PASS
+  (3313 passed in 79.71 s). Tester waived (narrow, reviewed; validated by
+  real run). COMPLETE.
+
+### Task MB-M4-FIX-002 — portable errno names; exact R11 environment values
+
+- Cause: real run 2 (PASS 47 / FAIL 6): R07 compared Linux EAGAIN (11) to
+  macOS `errno.EAGAIN` (35); R11 lacked `LC_CTYPE=C.UTF-8`. Probes now
+  report errno names; R11 allows only HOME `/nonexistent`, 12-hex HOSTNAME,
+  `LC_CTYPE=C.UTF-8`.
+- Agent: senior-coder; configured `openai-direct/gpt-6.1-sol`; runtime not
+  verified. Files: `sandbox_selftest.py`, `tests/test_sandbox_selftest.py`.
+- Verification: orchestrator review; gate rerun by orchestrator: ruff
+  format --check PASS (73 files); ruff check PASS; mypy PASS (48 files);
+  uv check PASS; pytest PASS (3343 passed in 86.28 s). Tester waived
+  (evaluator-only; validated by real run). COMPLETE.
+
+### M4g real-runtime self-test (user-executed)
+
+- Run 3 `results/sandbox-selftest/20261220T021319Z-cc15bd6fb86a40c2b50758eff771b4cc/`:
+  exit 0, PASS 53 / FAIL 0 / NOT_RUN 0, 238 s. Colima 0.10.3, Docker CLI
+  29.10.2, server 29.5.2.
+
+### M4 status
+
+- M4 COMPLETE — accepted by orchestrator 2026-12-20. Final report:
+  `docs/reports/M4-implementation.md`. Residuals listed there.
+- Next: M5 requires separate user authorization.

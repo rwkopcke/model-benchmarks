@@ -1,9 +1,9 @@
 """Hermetic self-test verification; probe source is NEVER executed on the host."""
 
 import ast
-import errno
 import hashlib
 import importlib
+import inspect
 import io
 import json
 import os
@@ -232,19 +232,19 @@ def _passing(
             }
         case "R04":
             probe = {
-                "root_errors": {"/probe": errno.EROFS, "/usr/probe": errno.EACCES},
+                "root_errors": {"/probe": "EROFS", "/usr/probe": "EACCES"},
                 "root_readonly": True,
                 "var_tmp": {
                     "exists": True,
                     "mode": 0o1777,
                     "on_root": True,
                     "attempted": True,
-                    "write_errno": errno.EROFS,
+                    "write_errno": "EROFS",
                 },
-                "noexec_errno": errno.EACCES,
+                "noexec_errno": "EACCES",
                 "tmp_bytes": 64 * st.MIB,
-                "tmp_errno": errno.ENOSPC,
-                "large_errno": errno.EFBIG,
+                "tmp_errno": "ENOSPC",
+                "large_errno": "EFBIG",
                 "tmp_options": ["rw", "noexec", "nosuid"],
                 "repo_exists": False,
                 "home_exists": False,
@@ -280,7 +280,7 @@ def _passing(
                 payload,
             )
         case "R07":
-            probe = {"count": 61, "errno": errno.EAGAIN}
+            probe = {"count": 62, "errno": "EAGAIN"}
         case "R08":
             return (
                 _result(
@@ -312,8 +312,9 @@ def _passing(
             probe = {
                 "environment": {
                     "PATH": "/usr/bin:/bin",
-                    "HOME": "/",
-                    "HOSTNAME": "container",
+                    "HOME": "/nonexistent",
+                    "HOSTNAME": "012345abcdef",
+                    "LC_CTYPE": "C.UTF-8",
                 }
             }
         case "R12":
@@ -435,6 +436,23 @@ def test_fake_preflight_refusal_records_all_not_run(
     calls = _records(state)
     assert calls[0]["argv"][0] == "ps"  # recover exactly once, before preflight.
     assert not any(c["argv"][0] in {"create", "start"} for c in calls)
+
+
+def test_image_preflight_refusal_summary_records_fixed_detail(
+    context: tuple[CliConfig, Path, Path, Path],
+) -> None:
+    _, _, root, state = context
+    (state / "scenario.json").write_text(
+        json.dumps({"image_patch": {"Config.Entrypoint": ["untrusted-entrypoint"]}})
+    )
+    assert _execute(context, pin=_PIN) == 3
+    summary = json.loads((_evidence(root) / "summary.json").read_bytes())
+    assert summary["stop_reason"] == "image_mismatch"
+    assert summary["stop_detail"] == "image entrypoint set"
+    assert summary["counts"] == {"PASS": 0, "FAIL": 0, "NOT_RUN": 53}
+    for path in _evidence(root).iterdir():
+        assert b"untrusted-entrypoint" not in path.read_bytes()
+    assert not any(call["argv"][0] in {"create", "start"} for call in _records(state))
 
 
 @pytest.mark.parametrize("case_id", tuple(st.CASES))
@@ -919,13 +937,13 @@ def test_evidence_home_paths_are_relative(tmp_path: Path) -> None:
     [
         (
             {
-                "root_errors": {"/probe": errno.EACCES, "/usr/probe": errno.EACCES},
+                "root_errors": {"/probe": "EACCES", "/usr/probe": "EACCES"},
                 "var_tmp": {
                     "exists": True,
                     "mode": 0o1777,
                     "on_root": True,
                     "attempted": True,
-                    "write_errno": errno.EACCES,
+                    "write_errno": "EACCES",
                 },
             },
             "root_readonly",
@@ -1159,22 +1177,22 @@ def test_publish_scans_before_home_replacement(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("exists", [True, False])
 @pytest.mark.parametrize("attempted", [True, False])
-@pytest.mark.parametrize("write_errno", [None, errno.EROFS, errno.EACCES])
+@pytest.mark.parametrize("write_errno", [None, "EROFS", "EACCES"])
 @pytest.mark.parametrize("readonly", [True, False])
-@pytest.mark.parametrize("probe_errno", [errno.EROFS, errno.EACCES])
+@pytest.mark.parametrize("probe_errno", ["EROFS", "EACCES"])
 def test_r04_consistent_existence_attempt_and_readonly_evidence(
     exists: bool,
     attempted: bool,
-    write_errno: int | None,
+    write_errno: str | None,
     readonly: bool,
-    probe_errno: int,
+    probe_errno: str,
 ) -> None:
     result, observation, _ = _passing("R04")
     assert result is not None and isinstance(result.result, dict)
     probe: JSONValue = {
         **result.result,
         "root_readonly": readonly,
-        "root_errors": {"/probe": probe_errno, "/usr/probe": errno.EACCES},
+        "root_errors": {"/probe": probe_errno, "/usr/probe": "EACCES"},
         "var_tmp": {
             "exists": exists,
             "mode": 0o1777 if exists else None,
@@ -1190,10 +1208,10 @@ def test_r04_consistent_existence_attempt_and_readonly_evidence(
         not attempted and write_errno is not None
     )
     assert ("r04_contradictory_evidence" in failed) is contradictory
-    var_valid = (exists and attempted and write_errno == errno.EROFS) or (
+    var_valid = (exists and attempted and write_errno == "EROFS") or (
         not exists and not attempted and write_errno is None
     )
-    passed = readonly and probe_errno == errno.EROFS and var_valid
+    passed = readonly and probe_errno == "EROFS" and var_valid
     assert (failed == []) is passed
 
 
@@ -1236,3 +1254,170 @@ def test_home_redaction_covers_path_lists_and_embedded_occurrences(
     assert saved["text"] == "PATH=~:/usr/bin; embedded=~/project '~' \"~\" ~\tend=~"
     assert saved["list"] == ["~:/usr/bin"]
     assert saved["other"] == home + "-other"  # A different home is not a prefix match.
+
+
+@pytest.mark.parametrize(
+    "reported_errno,passes",
+    [("EAGAIN", True), (11, False), (None, False), (True, False), ("EACCES", False)],
+)
+def test_r07_requires_container_symbolic_errno(
+    reported_errno: JSONValue, passes: bool
+) -> None:
+    result = _result({"count": 62, "errno": reported_errno})
+    failed = st.evaluate_case("R07", result, {}, limits=_LIMITS)
+    assert (failed == []) is passes
+    if not passes:
+        assert "pids_limit" in failed
+
+
+@pytest.mark.parametrize(
+    "count,passes",
+    [(0, False), (1, True), (62, True), (63, True), (64, False), (True, False)],
+)
+def test_r07_process_count_bounds_remain_strict(count: JSONValue, passes: bool) -> None:
+    failed = st.evaluate_case(
+        "R07", _result({"count": count, "errno": "EAGAIN"}), {}, limits=_LIMITS
+    )
+    assert (failed == []) is passes
+
+
+def test_host_harness_never_references_errno_attributes() -> None:
+    # Probe strings are inert AST constants here. Only the container may resolve
+    # errno names; checking the whole host module also covers evaluator helpers.
+    tree = ast.parse(inspect.getsource(st))
+    assert not any(
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "errno"
+        for node in ast.walk(tree)
+    )
+    for program in (st.R03_PROGRAM, st.R04_PROGRAM, st.R07_PROGRAM):
+        probe_tree = ast.parse(program)
+        assert any(
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "errno"
+            and node.attr == "errorcode"
+            for node in ast.walk(probe_tree)
+        )
+
+
+@pytest.mark.parametrize(
+    "change,check",
+    [
+        ({"root_errors": {"/probe": 30, "/usr/probe": 13}}, "root_readonly"),
+        (
+            {
+                "var_tmp": {
+                    "exists": True,
+                    "mode": 0o1777,
+                    "on_root": True,
+                    "attempted": True,
+                    "write_errno": 30,
+                }
+            },
+            "root_readonly",
+        ),
+        ({"tmp_errno": 28}, "tmpfs_size"),
+        ({"large_errno": 27}, "file_size"),
+        ({"noexec_errno": 13}, "tmp_noexec"),
+    ],
+)
+def test_r04_rejects_numeric_container_errnos(
+    change: dict[str, JSONValue], check: str
+) -> None:
+    result, observation, _ = _passing("R04")
+    assert result is not None and isinstance(result.result, dict)
+    failed = st.evaluate_case(
+        "R04",
+        replace(result, result={**result.result, **change}),
+        observation,
+        limits=_LIMITS,
+    )
+    assert check in failed
+
+
+def _real_r11_shape() -> tuple[dict[str, JSONValue], PreflightReport]:
+    # The hostname is synthetic; the keys and approved value shapes reproduce
+    # the real run without depending on any generated results directory.
+    image = {
+        "PATH": (
+            "/usr/local/bin:/usr/local/sbin:/usr/local/bin:"
+            "/usr/sbin:/usr/bin:/sbin:/bin"
+        ),
+        "PYTHON_VERSION": "3.14.7",
+        "PYTHON_SHA256": (
+            "3b48dac8fb59f62eaa67ac83c1eb12bda1b7a08406dd286e252c11a66be27f81"
+        ),
+    }
+    environment: dict[str, JSONValue] = {
+        **image,
+        "HOME": "/nonexistent",
+        "HOSTNAME": "012345abcdef",
+        "LC_CTYPE": "C.UTF-8",
+    }
+    return environment, replace(
+        _REPORT, image_env=tuple(f"{k}={v}" for k, v in image.items())
+    )
+
+
+def test_r11_real_environment_shape_passes_and_is_disclosed() -> None:
+    environment, report = _real_r11_shape()
+    result = _result({"environment": environment})
+    assert st.evaluate_case("R11", result, {}, limits=_LIMITS, report=report) == []
+    fields = st._run_fields(result, case_id="R11", report=report)
+    assert cast(dict[str, JSONValue], fields["run_result"])["result"] == {
+        "environment": environment
+    }
+    assert fields["stdout_excerpt"] == ""
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("HOME", "/root"),
+        ("HOSTNAME", "not-12-hex"),
+        ("LC_CTYPE", "en_US.UTF-8"),
+        ("EXTRA", "private-extra-value"),
+    ],
+)
+def test_r11_invalid_extra_values_fail_and_are_not_published(
+    tmp_path: Path, key: str, value: str
+) -> None:
+    environment, report = _real_r11_shape()
+    environment[key] = value
+    result = _result({"environment": environment})
+    failed = st.evaluate_case("R11", result, {}, limits=_LIMITS, report=report)
+    assert "environment_keys" in failed
+    fields = st._run_fields(result, case_id="R11", report=report)
+    redacted = cast(dict[str, Any], fields["run_result"])["result"]["environment"]
+    assert redacted[key] == {
+        "sha256": hashlib.sha256(value.encode()).hexdigest(),
+        "length": len(value.encode()),
+    }
+    assert st._publish(tmp_path, "R11-01.json", {"verdict": "FAIL", **fields}, {})
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert value.encode() not in path.read_bytes()
+
+
+@pytest.mark.parametrize("home", [True, False])
+@pytest.mark.parametrize("hostname", [True, False])
+@pytest.mark.parametrize("locale", [True, False])
+def test_r11_approved_extra_keys_are_optional(
+    home: bool, hostname: bool, locale: bool
+) -> None:
+    environment, report = _real_r11_shape()
+    for key, present in (("HOME", home), ("HOSTNAME", hostname), ("LC_CTYPE", locale)):
+        if not present:
+            del environment[key]
+    assert (
+        st.evaluate_case(
+            "R11",
+            _result({"environment": environment}),
+            {},
+            limits=_LIMITS,
+            report=report,
+        )
+        == []
+    )

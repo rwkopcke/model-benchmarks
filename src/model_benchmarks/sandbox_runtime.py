@@ -241,6 +241,8 @@ def compare_container_config(
         "Config.Tty": False,
         "Config.OpenStdin": True,
         "Config.Cmd": [CONTAINER_PYTHON, "-I", "-B", "-c", BOOTSTRAP_SOURCE],
+        # Docker 29.10.2 omits this empty image field (results/image-inspect.json).
+        # Container omission is still UNVERIFIED; real self-test R12 confirms it.
         "Config.Entrypoint": None,
         "Config.WorkingDir": "/tmp",
         "Config.Env": list(report.image_env),
@@ -269,7 +271,10 @@ def compare_container_config(
     mismatches = [
         path
         for path, value in required.items()
-        if not _equal(_at(inspect, path), value)
+        if not (
+            _equal(_at(inspect, path), value)
+            or (path == "Config.Entrypoint" and _at(inspect, path) is _MISSING)
+        )
     ]
     for path in (
         "Mounts",
@@ -618,22 +623,23 @@ class SandboxSession:
             _refuse(RefusalReason.IMAGE_MISMATCH, "sandbox image inspection invalid")
         config = image.get("Config")
         digests = image.get("RepoDigests")
-        if (
-            image.get("Id") != self.pin.image_id
-            or image.get("Os") != "linux"
-            or image.get("Architecture") != "arm64"
-            or not isinstance(config, dict)
-            or config.get("Entrypoint", _MISSING) is not None
-            or not isinstance(digests, (list, type(None)))
-            or (
-                isinstance(digests, list)
-                and bool(digests)
-                and self.pin.repo_digest not in digests
-            )
+        if image.get("Id") != self.pin.image_id:
+            _refuse(RefusalReason.IMAGE_MISMATCH, "image id mismatch")
+        if image.get("Os") != "linux" or image.get("Architecture") != "arm64":
+            _refuse(RefusalReason.IMAGE_MISMATCH, "image platform mismatch")
+        if not isinstance(config, dict):
+            _refuse(RefusalReason.IMAGE_MISMATCH, "image config missing")
+        # Docker 29.10.2's real image inspection omits empty Entrypoint and
+        # Labels fields; see results/image-inspect.json. Only absent/null
+        # Entrypoint is safe here, not [] or any other non-null value.
+        if config.get("Entrypoint") is not None:
+            _refuse(RefusalReason.IMAGE_MISMATCH, "image entrypoint set")
+        if not isinstance(digests, (list, type(None))) or (
+            isinstance(digests, list)
+            and bool(digests)
+            and self.pin.repo_digest not in digests
         ):
-            _refuse(
-                RefusalReason.IMAGE_MISMATCH, "sandbox image configuration mismatch"
-            )
+            _refuse(RefusalReason.IMAGE_MISMATCH, "image repo digest mismatch")
         image_env = config.get("Env")
         image_labels = config.get("Labels")
         if image_env is None:
