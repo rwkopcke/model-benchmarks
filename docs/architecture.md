@@ -1652,3 +1652,90 @@ surrogate pairs/lone surrogates, malformed/error/truncated/oversize outcomes and
 status-less headers. Partial secrets are not completed by guesswork; answers
 merely resembling key patterns remain permitted. The independent tester file
 and conftest are unchanged; full verification results are recorded in the ledger.
+
+## M4 design: restricted candidate-execution environment (approved; implemented M4a–M4g offline)
+
+Approved plan: `docs/reports/M4-plan.md` (MB-M4-AUTH-001). Real-runtime
+acceptance (self-test R01–R13) is pending the user's run.
+
+### Modules and dependency direction
+
+- `sandbox.py`: pure policy (limits, pin, CLI configuration, envelope
+  framing, argv builders, refusal/unexecuted enums) and the process
+  controller `invoke_cli`.
+- `sandbox_runtime.py`: preflight P0–P6, `compare_container_config`,
+  `SandboxSession` (run, recover, allowlisted diagnostics, harness-labelled
+  create-only helper, verified removal). Imports `sandbox`, never the
+  reverse.
+- `sandbox_selftest.py`: user-run real-runtime acceptance suite
+  (`python -m model_benchmarks.sandbox_selftest --execute`). Not imported by
+  the harness.
+
+### Isolation backend
+
+- Dedicated Colima profile `mb-sandbox` (VM with no host mounts) and the
+  Docker CLI addressed only through that profile's socket, with an exact
+  environment (PATH, DOCKER_HOST, DOCKER_CONFIG pointing to an empty
+  session-owned directory). The host environment is never inherited.
+- Image `python:3.14.7-slim` linux/arm64, referenced by image ID with
+  `--pull=never`; `IMAGE_ID`/`IMAGE_REPO_DIGEST` remain unset until the user
+  supplies them, and preflight refuses with `IMAGE_PIN_UNSET` meanwhile.
+- Container policy: no network, read-only root, `/tmp` tmpfs 64 MiB
+  noexec, user 65534:65534, all capabilities dropped, no-new-privileges,
+  private cgroup namespace, IPC none, 64 pids, 1 CPU, 256 MiB memory and
+  swap, nofile 64, fsize 1 MiB, core 0, init, no healthcheck, no restart,
+  no logging, workdir `/tmp`.
+- I/O: length-prefixed canonical JSON envelope on stdin (program, payload,
+  run_id; forbidden answer keys refused); stdout capped at 1 MiB, stderr
+  at 256 KiB. Expected answers never enter the container.
+- Timeouts: run 20 s, termination grace 5 s, preflight 30 s, CLI 10 s.
+
+### Run lifecycle
+
+1. Validate the envelope (no CLI call on refusal).
+2. Full preflight before every run: pin; CLI paths; Colima profile running,
+   aarch64, docker runtime; socket type and owner; VM mountinfo free of host
+   shares; Docker info (linux/aarch64, seccomp not disabled); image
+   identity; no leftover harness containers.
+3. Create, inspect and compare with the policy; any mismatch refuses
+   before start (`NETWORK_NOT_NONE` or `CONFIG_MISMATCH`).
+4. Start attached with the envelope on stdin; on deadline, `docker kill`,
+   then SIGTERM/SIGKILL of the client process group.
+5. Post-run inspect, `rm -f`, and removal verified both by label and by an
+   anchored name filter. Unverifiable removal poisons the session, stops
+   the profile with `colima stop --force`, and raises
+   `SandboxCleanupError`.
+6. Outcome precedence: TIMEOUT, START_FAILED, CLIENT_DETACHED, OOM_KILLED,
+   CLIENT_FAILED, NONZERO_EXIT, STDOUT_TRUNCATED, NO_RESULT,
+   RESULT_UNPARSEABLE, COMPLETED. A result is returned only when
+   COMPLETED; a missing or unparseable result is UNEXECUTED, never a pass.
+7. Cleanup failure supersedes a pending ordinary exception (chained with
+   `from`); KeyboardInterrupt/SystemExit propagate with a sanitized note.
+
+### Self-test (M4g)
+
+- Plan-only without `--execute` (exit 2, no subprocess, no files). With
+  `--execute`: evidence in `results/sandbox-selftest/<UTC>-<run_id>/`
+  (mode 0700, exclusive), one record per repetition plus `summary.json`,
+  credential tripwire before and after redaction, home paths shown as `~`.
+- Cases R01–R13: inventory, mounts, network, filesystem, identity, OOM,
+  pids, deadline, output flood, I/O path, environment, inspect against
+  the real daemon (including a never-started negative container), crash
+  recovery without stopping the VM. Three repetitions each; R08 and R13
+  ten.
+- Exit codes: 0 all PASS; 1 any FAIL or cleanup failure; 3 NOT_RUN
+  without FAIL (e.g. pin unset, preflight refused); 2 plan or usage error.
+
+### Known limitations and unverified assumptions
+
+- Not claimed: hard real-time timeout guarantees, VM-escape resistance,
+  or authenticity of candidate results (M5).
+- Absent must-be-empty inspect fields count as empty (deliberate); R12
+  records the real shape.
+- UNVERIFIED until the real self-test: `colima list --json` field names,
+  socket path, `/mnt/lima-cidata` contents, inspect spellings for
+  Healthcheck/SecurityOpt/RestartPolicy, `colima stop --force --profile`,
+  Docker name-filter semantics, container interpreter path, the
+  HOME/HOSTNAME environment allowance.
+- Darwin zombie-group `EPERM` suppression assumes the supervised CLIs run
+  as the invoking user and are not setuid.

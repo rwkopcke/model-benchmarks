@@ -408,6 +408,71 @@ class SandboxSession:
         if self._closed:
             _refuse(RefusalReason.CLI_INVALID, "sandbox session is closed")
 
+    def diagnostic(self, args: Sequence[str], *, colima: bool = False) -> CliOutcome:
+        """Run only fixed read-only diagnostic shapes, never arbitrary commands."""
+        self._available()
+        argv = tuple(args)
+        if colima:
+            allowed = argv in {
+                ("version",),
+                colima_list_argv(),
+                colima_mounts_argv(self.cli.profile),
+            }
+        else:
+            allowed = argv in {("version", "--format", "{{json .}}"), info_argv()}
+            if len(argv) == 4 and argv[:3] == ("inspect", "--type", "container"):
+                allowed = re.fullmatch(r"mb-[0-9a-f]{32}", argv[3]) is not None
+            if len(argv) == 6 and argv[:5] == (
+                "ps",
+                "-a",
+                "-q",
+                "--no-trunc",
+                "--filter",
+            ):
+                allowed = (
+                    argv[5] == "label=" + _HARNESS_FILTER
+                    or re.fullmatch(
+                        r"label=mb.run=[0-9a-f]{32}|name=\^mb-[0-9a-f]{32}\$", argv[5]
+                    )
+                    is not None
+                )
+            if self.pin is not None and argv == image_inspect_argv(self.pin.image_id):
+                allowed = True
+        if not allowed:
+            raise ValueError("diagnostic command is not allowlisted")
+        return self._call(argv, colima=colima)
+
+    def create_container(self, args: Sequence[str]) -> CliOutcome:
+        """Create only a recoverable policy container; never start one.
+
+        The sole deviations accepted are omission of read-only and an additional
+        diagnostic label. The negative argv builder remains in the self-test.
+        """
+        self._available()
+        argv = tuple(args)
+        if self.pin is None or len(argv) < 7 or argv[:2] != ("create", "--name"):
+            raise ValueError("only labelled policy creation is allowed")
+        name = argv[2]
+        if re.fullmatch(r"mb-[0-9a-f]{32}", name) is None:
+            raise ValueError("invalid policy container name")
+        normalized = list(argv)
+        if "mb.selftest=negative" in normalized:
+            index = normalized.index("mb.selftest=negative")
+            if index == 0 or normalized[index - 1] != "--label":
+                raise ValueError("invalid diagnostic label")
+            del normalized[index - 1 : index + 1]
+        expected = create_argv(name[3:], self.pin)
+        if "--read-only" not in normalized:
+            normalized.insert(expected.index("--read-only"), "--read-only")
+        if tuple(normalized) != expected:
+            raise ValueError("only labelled policy creation is allowed")
+        return self._call(argv)
+
+    def remove_container(self, run_id: str) -> None:
+        """Remove an owned policy container, verifying absence or poisoning."""
+        self._available()
+        self._remove_verify(container_name(run_id), run_id)
+
     def _call(
         self,
         args: Sequence[str],

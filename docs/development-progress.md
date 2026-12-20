@@ -4988,3 +4988,53 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   filter semantics, container interpreter path.
 - Next: user checkpoint commit of M4c–M4e; then Assignment D
   (`sandbox_selftest.py`, M4g/M4h).
+
+### Checkpoint
+
+- User commit (2026-12-19): MB-M4B-001 and MB-M4C-001 (M4c–M4e).
+
+### Task MB-M4D-001 — real-runtime self-test suite (M4g, offline part)
+
+- Objective: `src/model_benchmarks/sandbox_selftest.py` with R01–R13 per
+  `docs/reports/M4-plan.md` §4, opt-in `--execute`, evidence under
+  `results/sandbox-selftest/`; hermetic tests.
+- Agent: senior-coder; configured model `openai-direct/gpt-6.1-sol`; no
+  override; runtime model not verified.
+- Files: `src/model_benchmarks/sandbox_selftest.py` (new);
+  `tests/test_sandbox_selftest.py` (new); `tests/fixtures/sandbox/fake_cli.py`
+  (version responses, read-only inspect state);
+  `src/model_benchmarks/sandbox_runtime.py` (allowlisted `diagnostic()`,
+  harness-labelled `create_container()`, public `remove_container()`).
+- Independent verification: tester (configured `openai-direct/gpt-6.1-terra`,
+  runtime not verified), MB-M4D-VERIFY-001.
+  - Initial: FAIL (code review): child mode runnable without `--execute`;
+    unredacted evidence; R04 accepting EACCES / no exec attempt /
+    premature ENOSPC; loose types and inventory; R13 bound and survival;
+    arbitrary public CLI helper.
+  - Correction 1 fixed these. Retest R1: FAIL: tripwire ran after
+    redaction; contradictory R04 evidence; colon-delimited home paths.
+  - Correction 2 fixed these. Retest R2: PASS (mutation testing not run).
+- Final gate (tester, independently, 2026-12-19): ruff format --check PASS
+  (73 files); ruff check PASS; mypy PASS (48 source files); uv check
+  (ty 1.4.0) PASS; pytest PASS twice (3289 passed in 78.94 s both runs).
+- Status: COMPLETE (offline implementation), accepted by orchestrator
+  2026-12-19. The real-runtime run has NOT been executed.
+- Residual (non-blocking): the R13 time bound is generous; real Docker/Colima
+  behaviour is unverified until the user's run; the suite takes about 79 s.
+
+### Task MB-M4-DOC-001 — M4 architecture section
+
+- Agent: junior-coder; configured model `openrouter-direct/amazon/ergo-1.0`;
+  runtime model not verified. Added the M4 section to `docs/architecture.md`.
+- Status: COMPLETE (documentation only; independent verification not
+  required).
+
+### M4 status and next action
+
+- M4a–M4g offline work is COMPLETE. M4 is not complete: the user must install
+  Colima/Docker, create the `mb-sandbox` profile without mounts, pull the
+  image, supply the image ID and repo digest (a follow-up task sets
+  `IMAGE_ID`/`IMAGE_REPO_DIGEST`), and run
+  `uv run --locked --no-sync --offline python -m model_benchmarks.sandbox_selftest --execute`.
+  Then: review the evidence, resolve UNVERIFIED assumptions, and save
+  `docs/reports/M4-implementation.md`.

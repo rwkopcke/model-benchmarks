@@ -89,6 +89,9 @@ def lifecycle(
 ) -> int | None:
     """Handle metadata/lifecycle commands; None delegates to the start simulator."""
     if tool == "colima":
+        if argv == ["version"]:
+            sys.stdout.write("colima test-only-1")
+            return 0
         if argv[:1] == ["list"]:
             if flag(scenario, "colima_list_fails"):
                 return 1
@@ -113,6 +116,13 @@ def lifecycle(
         if argv[:1] == ["stop"]:
             return 1 if flag(scenario, "stop_fails") else 0
         return 0
+    if argv[:1] == ["version"]:
+        return emit(
+            {
+                "Client": {"Version": "test-only-1", "Os": "darwin", "Arch": "arm64"},
+                "Server": {"Version": "test-only-1", "Os": "linux", "Arch": "arm64"},
+            }
+        )
     if argv[:1] == ["info"]:
         if flag(scenario, "info_fails"):
             return 1
@@ -183,6 +193,7 @@ def lifecycle(
             "id": identifier,
             "run_id": run_id,
             "image_id": argv[-6],
+            "readonly": "--read-only" in argv,
             "cmd": argv[-5:],
             "labels": {} if flag(scenario, "create_without_labels") else labels,
             "started": False,
@@ -227,6 +238,9 @@ def lifecycle(
         container["image_id"],
     )
     config = object_field(inspected, "Config")
+    object_field(inspected, "HostConfig")["ReadonlyRootfs"] = container.get(
+        "readonly", True
+    )
     config["Cmd"] = container["cmd"]
     config["Labels"] = {"test.image": "fixture", **object_field(container, "labels")}
     state_obj = object_field(inspected, "State")
