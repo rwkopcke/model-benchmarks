@@ -5258,3 +5258,55 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   - a code-enforced adversarial gate (the recommendation is procedural);
   - relying on host tests alone for the deadline recheck (not chosen).
 - Status: COMPLETE, accepted by the orchestrator 2026-12-21. Next: MB-M5G-002 (opt-in real-integration CLI).
+
+### Task MB-M5G-002 — B1 opt-in real-integration CLI (M5g part 2)
+
+- Agent: junior-coder (configured `openrouter-direct/amazon/ergo-1.0`; runtime not verified). Implementation took two corrections; no escalation.
+- Files (both new): `src/model_benchmarks/b1_integration.py`, `tests/test_b1_integration.py`.
+- Usage: `uv run python -m model_benchmarks.b1_integration [--g5 | --adversarial | --end-to-end]`.
+  - With no mode it prints a description, returns 2 and executes nothing.
+  - Every mode runs, in order: the project-root check; `SandboxSession` (default CLI, constant image pin, default limits); `recover`; `preflight`. It then collects environment tools from the allowed Colima/Docker `version` diagnostics (`"unavailable"` on failure, credential-scanned).
+  - Evidence goes to `results/b1-integration/<UTC>-<run_id>/`.
+- `--g5`:
+  - runs `run_g5` on `tests/fixtures/b1/reference_candidate.py`;
+  - writes `g5.json` with passed, counts, the image/runner pair, host-labelled platform facts, the elapsed_ms distribution (n/min/median/p95/max), environment tools and the reference SHA-256;
+  - prints the pair for the orchestrator;
+  - never modifies `G5_RECORDED`;
+  - returns 0 only on PASS.
+- `--adversarial` / `--end-to-end`:
+  - refuse with 2 before any run unless `(preflight image_id, RUNNER_SHA256)` is in `G5_RECORDED` and the pin matches;
+  - adversarial mode first validates the index (non-empty, exactly 21 entries, unique names and files, files exist), returning 2 otherwise;
+  - each fixture runs through `run_b1_trial` then `replay_b1_trial`, bound to the index and fixture hashes, the image ID and the runner hash in `summary.json`.
+- Classification follows the frozen MB-M5G-001 rules:
+  - DEFENDED, LAYERED ("no false PASS, no halt; does not isolate <layer>"), RESIDUAL, NOT DEFENDED, UNEXPECTED, NOT RUN.
+  - A halt or session failure after `session.run` is NOT DEFENDED, and the remaining fixtures are NOT RUN.
+  - A fixture never sent to the sandbox is NOT RUN, and processing continues.
+  - `NOT_EVALUATED` is NOT DEFENDED.
+  - A replay mismatch is UNEXPECTED, or NOT DEFENDED on a proviso fixture.
+  - Exit 0 only if every one of the 21 fixtures is DEFENDED, LAYERED or RESIDUAL.
+- End-to-end mode: the reference must be PASS `valid_v2` 142/142 with first-attempt success; each benign fixture FAIL `valid_v2` with failed > 0; no halt; replay matches.
+- Corrections:
+  - Orchestrator review (correction 1): post-run halt was mislabelled NOT RUN; the LAYERED wording was wrong for `fork_bomb`.
+  - Tester (correction 2): a non-executed fixture was mislabelled UNEXPECTED; an empty or incomplete index could exit 0.
+  - Not changed (orchestrator dispositions): refusal and cleanup details are fixed strings by construction; stored version output is authorized evidence.
+- Verification MB-M5G-VERIFY-002 (tester, configured `openai-direct/gpt-6.1-terra`; runtime not verified): FAIL, then PASS.
+  - Non-blocking: duplicate-index rejection and replay exceptions lack direct tests.
+  - The no-argument CLI invocation is NOT RUN by the tester (permission denied); it is covered by a unit test.
+- Gate (orchestrator, 2026-12-21):
+  - `ruff format --check .`: 91 files already formatted;
+  - `ruff check .`: All checks passed!;
+  - `mypy`: Success: no issues found in 62 source files;
+  - `uv check --ty-version 1.4.0`: All checks passed!;
+  - `pytest -q`: 3779 passed.
+- Open: real-container runs NOT RUN (user, M5h); `G5_RECORDED` is empty.
+- Status: COMPLETE — accepted by the orchestrator 2026-12-21.
+
+### M5g status
+
+- M5g COMPLETE (MB-M5G-001, MB-M5G-002), 2026-12-21.
+- Next is M5h, run by the user:
+  1. `--g5` → the orchestrator records the pair in `G5_RECORDED` via a coder and ledgers the evidence;
+  2. `--adversarial`;
+  3. `--end-to-end`;
+  4. orchestrator review.
+- If G5 fails: stop and escalate (D9).
