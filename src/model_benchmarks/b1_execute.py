@@ -33,7 +33,15 @@ from model_benchmarks.schema import (
 
 # Entries may be added only after a user-run container G5 passes, with the
 # image/runner pair and evidence recorded in the development ledger.
-G5_RECORDED: frozenset[tuple[str, str]] = frozenset()
+# G5 PASS 2026-12-21, run 20261221T234427Z-c15c00e79ce748e38ef26cadce0c09e9.
+G5_RECORDED: frozenset[tuple[str, str]] = frozenset(
+    {
+        (
+            "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d",
+            "8554f486c761050a58bebee0b33b1b194577c212a3219a144efa830d666be74f",
+        )
+    }
+)
 # Frozen M5c runner pin. Updating the runner requires changing this pin and
 # recording a new user-run container G5, not merely recomputing a runtime hash.
 RUNNER_SHA256 = "8554f486c761050a58bebee0b33b1b194577c212a3219a144efa830d666be74f"

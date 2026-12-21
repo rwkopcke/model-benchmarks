@@ -236,6 +236,7 @@ def test_reference_execute_extraction_passes(
 ) -> None:
     source = (FIXTURES / "reference_candidate.py").read_text()
     pin = cast(sandbox.ImagePin, sandbox.ImagePin.from_constants())
+    recorded = controller.G5_RECORDED
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(
             controller,
@@ -251,7 +252,7 @@ def test_reference_execute_extraction_passes(
     assert outcome.verification.outcome == AcceptanceOutcome.PASS
     assert outcome.judge_result is not None
     assert outcome.judge_result.counts == b1_judge.Counts(142, 142, 0, 0)
-    assert not controller.G5_RECORDED
+    assert recorded == controller.G5_RECORDED
 
 
 def test_reference_matches_independent_algorithm_a(
@@ -577,5 +578,13 @@ def test_this_module_never_execs_or_compiles_fixtures() -> None:
             assert node.func.id not in {"exec", "eval", "compile"}
 
 
-def test_g5_recorded_remains_empty() -> None:
-    assert not controller.G5_RECORDED
+def test_g5_recorded_is_exactly_m5h_pair() -> None:
+    expected = frozenset(
+        {
+            (
+                "sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d",
+                "8554f486c761050a58bebee0b33b1b194577c212a3219a144efa830d666be74f",
+            )
+        }
+    )
+    assert expected == controller.G5_RECORDED

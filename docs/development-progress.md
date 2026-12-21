@@ -5310,3 +5310,40 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   3. `--end-to-end`;
   4. orchestrator review.
 - If G5 fails: stop and escalate (D9).
+
+### Task MB-M5H-001 — Container G5 recorded (M5h step 1)
+
+- Agent: default Python implementation agent (subagent); configured model
+  `openrouter-direct/amazon/ergo-1.0`; runtime model not verified.
+- User-run evidence, 2026-12-21: `results/b1-integration/20261221T234427Z-c15c00e79ce748e38ef26cadce0c09e9/g5.json`.
+  - G5 PASS: total=142 passed=142 failed=0 unexecuted=0; exit 0.
+  - image_id: `sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d`.
+  - RUNNER_SHA256: `8554f486c761050a58bebee0b33b1b194577c212a3219a144efa830d666be74f`.
+  - The orchestrator verified the pair against `sandbox.IMAGE_ID` and
+    `RUNNER_SHA256`.
+  - Docker server 29.5.2; Docker client 29.10.2; Colima 0.10.3.
+  - Host: macOS-27.2.1-arm64, Python 3.14.7.
+  - elapsed_ms: n=142, min/median/p95/max all 0. The runner records
+    integer-truncated ms, so every case took under 1 ms; headroom against the
+    2 s per-case deadline is very large.
+  - Before G5, the user reran the M4 self-test: PASS=53 FAIL=0 NOT_RUN=0,
+    exit 0.
+- Change: `G5_RECORDED` in `src/model_benchmarks/b1_execute.py` now contains
+  exactly that image/runner pair as string literals, with a comment citing the
+  evidence run and date; it does not follow future `IMAGE_ID` or
+  `RUNNER_SHA256` changes automatically.
+- Tests: `tests/test_b1_fixtures.py` and `tests/test_b1_execute.py` now assert
+  the exact recorded pair or that the test leaves `G5_RECORDED` unchanged.
+  Existing explicit empty-precondition monkeypatches were retained; no other
+  test required a new precondition.
+- Gate (all exited 0):
+  - `uv run --locked --no-sync --offline ruff format .` — `91 files left unchanged`
+  - `uv run --locked --no-sync --offline ruff format --check .` — `91 files already formatted`
+  - `uv run --locked --no-sync --offline ruff check .` — `All checks passed!`
+  - `uv run --locked --no-sync --offline mypy` — `Success: no issues found in 62 source files`
+  - `uv check --locked --no-sync --offline --ty-version 1.4.0` — `All checks passed!` (experimental-command warning emitted)
+  - `uv run --locked --no-sync --offline pytest -q` — `3779 passed in 90.61s (0:01:30)`
+- No docker, colima, b1_integration, hidden acceptance, or adversarial execution
+  was performed by this task.
+- Status: COMPLETE pending orchestrator acceptance
+- Next: user runs `--adversarial`, then `--end-to-end`.

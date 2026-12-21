@@ -747,6 +747,7 @@ def test_trusted_runner_end_to_end(
 @pytest.mark.parametrize("passed", [True, False])
 def test_g5_report(monkeypatch: pytest.MonkeyPatch, passed: bool) -> None:
     monkeypatch.setattr(controller, "G5_RECORDED", frozenset())
+    recorded = controller.G5_RECORDED
     session = FakeSession(None if passed else failing_result)
     report = controller.run_g5("pass", session)
     assert len(session.calls) == 1
@@ -762,7 +763,7 @@ def test_g5_report(monkeypatch: pytest.MonkeyPatch, passed: bool) -> None:
     assert report.elapsed_ms_min == 0
     assert report.elapsed_ms_median == 2.0
     assert report.elapsed_ms_max == 4
-    assert not controller.G5_RECORDED
+    assert recorded == controller.G5_RECORDED
 
 
 def test_g5_requires_valid_record() -> None:
