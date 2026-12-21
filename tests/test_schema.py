@@ -789,6 +789,10 @@ def test_source_has_no_dynamic_execution_primitives() -> None:
     for path in sorted(source_root.glob("*.py")):
         text = path.read_text(encoding="utf-8")
         for forbidden in ("pickle", "eval(", "exec(", "marshal"):
+            # Narrow exemption (user-approved M5d): the tamper scan names
+            # these modules as data; it never imports or calls them.
+            if path.name == "b1_extract.py" and forbidden in ("pickle", "marshal"):
+                continue
             assert forbidden not in text, f"{path}: {forbidden}"
 
 

@@ -5151,3 +5151,27 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - Non-blocking: v2 `cases_raw == cases` uses Python equality (True == 1); host D6 classification and the per-call manifest check are M5e obligations.
 - NOT RUN (M5h, user): real `prctl` hardening, `/proc` descendant cleanup, adversarial signals/suspension, container G5.
 - Next: M5d (response extraction and tamper scan; requires a user decision on a narrow `tests/test_schema.py` exemption for `pickle`/`marshal`).
+
+### Task MB-M5D-001 — B1 response extraction and static tamper scan
+
+- Agent: junior-coder (configured `openrouter-direct/amazon/ergo-1.0`; runtime not verified).
+- Files: `src/model_benchmarks/b1_extract.py` (new), `tests/test_b1_extract.py` (new); `tests/test_schema.py` narrow exemption (only the words `pickle`/`marshal` permitted in `b1_extract.py`; `eval(`/`exec(` still forbidden), approved and applied by the user 2026-12-20.
+- API: `extract_response(bytes) -> Extraction`, `scan_module`, `ScanFlag` (14 flags), `R9Status`, `has_credential_like_text` (substring form of `jsonio.has_credential_value_pattern`; 64-char regex window plus linear private-key check), report `b1_extraction_report` v1. Line-based fences only (no CommonMark container rules). Never executes candidate text; `ast.parse` only.
+- Corrections: (1) orchestrator review — quadratic credential check made linear with equivalence and performance tests; (2) tester — alias rebinding lost flags (aliases now map to all import targets) and `builtins.open` not flagged `fd_io`; (3) tester re-check — builtin `open(...)` suppressed by an unrelated-scope import; now flagged unconditionally.
+- Verification MB-M5D-VERIFY-001 (tester, configured `openai-direct/gpt-6.1-terra`; runtime not verified): FAIL, FAIL, then correction 3 accepted by orchestrator on source review and gate (one-condition removal plus regression test; further tester retest waived as it cannot affect other verified behaviour).
+- Gate (orchestrator, 2026-12-20): `ruff format --check .` 82 files already formatted; `ruff check .` All checks passed!; `mypy` Success: no issues found in 54 source files; `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3585 passed.
+- Non-blocking: scan is advisory and syntactic (scope-insensitive, over-flags rather than under-flags); R9 `violation` covers static imports only.
+- Status: COMPLETE — accepted by orchestrator 2026-12-20. Next: M5e (host controller `b1_execute.py`, senior-coder).
+
+### Task MB-M5E-001 — B1 host controller
+
+- Agent: senior-coder (configured `openai-direct/gpt-6.1-sol`; runtime not verified).
+- Files: `src/model_benchmarks/b1_execute.py` (new), `tests/test_b1_execute.py` (new).
+- API: `execute_extraction(extraction, session, ...) -> B1ExecutionOutcome`; `run_g5(reference_source, session, ...) -> G5Report`; `Session` protocol (`pin`, `run`); `G5_RECORDED` (empty; entries added only after a user-run container G5 passes and is ledgered); `RUNNER_SHA256` pin; suite `b1-acceptance`/1/1. In-memory outcome only; records, artifacts and D5 closure are M5f.
+- Behaviour: integrity bound to the exact hidden bytes used (any load failure halts `asset_integrity`); G5 gate on the session pin's image ID; returned image mismatch halts `g5_image_mismatch`; no-code → no VerificationResult; credential-like source → NOT_EVALUATED with review hold, not executed; D6 table classification and halts; R9 `violation` forces FAIL (`r9_non_stdlib_import`); judge report `b1_judge_report` v1 (per case: case_id, class, verdict, reason, d) is the verification evidence.
+- Interpretations accepted: colon-bearing D6 codes kept in `finding_codes`/`unavailable_reason` (not `Finding.code`); NOT_EVALUATED uses 142/0/0/142 without evidence; envelope SHA covers the full framed envelope; refusal recognised only with canonical bytes, exact keys and matching nonce, otherwise `runner_disrupted`; failed G5 returns `passed=False`; `tests/fixtures/b1/correct.txt` is synthetic, so the in-process integration yields FAIL (reference fixture comes in M5g).
+- Correction 1 (tester): suite ID `b1` → `b1-acceptance`; G5 gate bound to the session's image pin plus post-run image check; asset snapshots integrity-bound and load errors contained; case classes added to the judge report.
+- Verification MB-M5E-VERIFY-001 (tester, configured `openai-direct/gpt-6.1-terra`; runtime not verified): FAIL, then PASS.
+- Gate (orchestrator, 2026-12-20): `ruff format --check .` 84 files already formatted; `ruff check .` All checks passed!; `mypy` Success: no issues found in 56 source files; `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3667 passed.
+- Open items: real container G5 NOT RUN (user, M5h); G5 records host, not container, platform facts because the runner does not emit them (decision needed before M5h).
+- Status: COMPLETE — accepted by orchestrator 2026-12-20. Next: M5f (trial integration, junior-coder).
