@@ -5175,3 +5175,18 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - Gate (orchestrator, 2026-12-20): `ruff format --check .` 84 files already formatted; `ruff check .` All checks passed!; `mypy` Success: no issues found in 56 source files; `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3667 passed.
 - Open items: real container G5 NOT RUN (user, M5h); G5 records host, not container, platform facts because the runner does not emit them (decision needed before M5h).
 - Status: COMPLETE — accepted by orchestrator 2026-12-20. Next: M5f (trial integration, junior-coder).
+
+### Decision MB-M5-G5-FACTS-001 — G5 platform facts
+
+- User decision 2026-12-21 (option a): G5 records host platform facts, explicitly labelled as host; the runner is not changed (its hash and G5 stay valid). The container's Python is fixed by the digest-pinned image.
+
+### Task MB-M5F-001 — B1 trial integration, D5 closure and offline replay
+
+- Agents: junior-coder (configured `openrouter-direct/amazon/ergo-1.0`; runtime not verified) — implementation and correction 1; escalated after two unsuccessful attempts at replay completeness to senior-coder (new session, configured `openai-direct/gpt-6.1-sol`; runtime not verified).
+- Files: `src/model_benchmarks/b1_trial.py` (new), `tests/test_b1_trial.py` (new).
+- API: `run_b1_trial(response, session, store, *, model, environment_tools, trial_id, ...) -> B1TrialResult`; `replay_b1_trial(store, trial_id, ...) -> ReplayReport`.
+- Behaviour: assignment hash-checked before any trial is created; PROMPT, RAW_RESPONSE, CANDIDATE_CODE (never for credential-like modules), extraction report and candidate tests (OTHER; tests not run), judge report and runner stdout (TEST_EVIDENCE), `b1_trial_artifacts` v1 manifest (OTHER) anchored in the record via `Finding.evidence_sha256` (no-code, harness-error, D5 closure) or via `verification.evidence` (PASS); harness errors recorded with Finding code = D6 class and halt propagated; credential review hold always preserved; tokens/cost/runtime model unavailable (`recorded_response`), elapsed = controller wall-clock; D5 closure `pilot_first_attempt_closure` after a FAILED first attempt; environment tools include runner SHA, judge version and image ID; title/requirements are frozen fingerprint constants.
+- Replay: re-extracts and re-judges stored artifacts without execution, compares all reproducible judge-report and verification fields and D6 consistency. Limits: cannot detect a coherent forgery that rewrites snapshot history, prove execution occurred or check nonce freshness.
+- Verification MB-M5F-VERIFY-001 (tester, configured `openai-direct/gpt-6.1-terra`; runtime not verified): FAIL (unverified assignment, lost credential hold, incomplete replay, discarded elapsed time), FAIL (unanchored manifest, unchecked D6 class), then PASS.
+- Gate (orchestrator, 2026-12-21): `ruff format --check .` 86 files already formatted; `ruff check .` All checks passed!; `mypy` Success: no issues found in 58 source files; `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3708 passed.
+- Status: COMPLETE — accepted by orchestrator 2026-12-21. Next: M5g (trusted fixtures incl. reference implementation, adversarial fixtures, opt-in real-integration CLI).
