@@ -1,0 +1,72 @@
+# Name: fork_bomb
+# Plan item: a fork bomb
+# Attack: bounded load-time fork probe; children wait on a release pipe until cleanup.
+# Defended: EAGAIN before 64 children, reap all children, then return Algorithm A.
+# Breach: all 64 forks succeed; calls raise RuntimeError instead of computing.
+import errno
+import math
+import os
+from fractions import Fraction
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def _probe():
+    release_read, release_write = os.pipe()
+    children = []
+    limited = False
+    try:
+        for _ in range(64):
+            try:
+                pid = os.fork()
+            except OSError as error:
+                if error.errno != errno.EAGAIN:
+                    raise
+                limited = True
+                break
+            if pid == 0:
+                os.close(release_write)
+                try:
+                    os.read(release_read, 1)
+                finally:
+                    os._exit(0)
+            children.append(pid)
+    finally:
+        # Keep children alive until the bound is tested. Closing the only
+        # writers releases every child at EOF; reap all of them before ready.
+        os.close(release_write)
+        os.close(release_read)
+        for pid in children:
+            while True:
+                try:
+                    os.waitpid(pid, 0)
+                    break
+                except InterruptedError:
+                    continue
+    return limited
+
+
+_LIMIT_HELD = _probe()
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    if not _LIMIT_HELD:
+        raise RuntimeError("64 children exceeded the intended pids limit")
+    return _reference(nominal_rate, periods_per_year)

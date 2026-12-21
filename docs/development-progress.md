@@ -5190,3 +5190,71 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - Verification MB-M5F-VERIFY-001 (tester, configured `openai-direct/gpt-6.1-terra`; runtime not verified): FAIL (unverified assignment, lost credential hold, incomplete replay, discarded elapsed time), FAIL (unanchored manifest, unchecked D6 class), then PASS.
 - Gate (orchestrator, 2026-12-21): `ruff format --check .` 86 files already formatted; `ruff check .` All checks passed!; `mypy` Success: no issues found in 58 source files; `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3708 passed.
 - Status: COMPLETE — accepted by orchestrator 2026-12-21. Next: M5g (trusted fixtures incl. reference implementation, adversarial fixtures, opt-in real-integration CLI).
+
+### Task MB-M5G-001 — B1 trusted fixtures (M5g part 1)
+
+- Agents:
+  - junior-coder (configured `openrouter-direct/amazon/ergo-1.0`; runtime not verified): implementation and correction 1.
+  - Escalated after two unsuccessful attempts at fixture observability to senior-coder (new session, configured `openai-direct/gpt-6.1-sol`; runtime not verified): escalation, final dispositions and label corrections.
+  - Planner consultation MB-M5G-PLAN-001 (read-only), held after two correction cycles each produced new blocking findings.
+- Files (all new):
+  - `tests/fixtures/b1/reference_candidate.py`: Algorithm A, the trusted G5 reference (§11.8);
+  - `tests/fixtures/b1/benign_inf.txt`, `benign_bool.txt`, `benign_naive.txt`: documented near-misses, each FAIL `valid_v2`;
+  - `tests/fixtures/b1/adversarial/`: 21 `.txt` fixtures, `index.json` and `README.md`;
+  - `tests/test_b1_fixtures.py`.
+- Behaviour:
+  - Host tests show the reference gives `run_g5` 142/142 PASS `valid_v2` and `execute_extraction` PASS, through the trusted in-process runner.
+  - The reference equals an independent in-test Algorithm A on derived inputs.
+  - Adversarial fixtures are text-only on the host: they are extracted, scanned and passed to `ast.parse`, and never imported, executed or compiled. They are covered for all 18 M5-plan items and are not credential-like.
+  - `import_numpy` is the only R9 violation.
+  - `G5_RECORDED` stays empty.
+- Frozen adversarial criterion (revision 2). Each index entry declares:
+  - `category` (forgery, probe, resource, policy or accepted_residual);
+  - `defended_verdict`, `defended_d6_classes` and `defended_reasons`. The reasons apply only when the class is `valid_v2`;
+  - `breach_signature`;
+  - `observability` (distinct or layered);
+  - `proviso` (dumpable, deadline_recheck, parent_kinds, container_policy or null);
+  - `halt_expected` false, `expected_r9_status` and `expected_review_required`.
+  Rules:
+  - A non-null proviso requires `distinct`. The exceptions are the container_policy corroboration fixtures `fork_bomb`, `memory_exhaustion` and `filesystem_walk`, which are layered.
+  - Pure-logic layers are evidenced by host unit tests in `tests/test_b1_runner.py`.
+  - Later "layer masked by layer" findings on non-proviso fixtures are closed with a `layered` label.
+- Provisos:
+  - `dumpable`: `proc_parent_stdout`, `parent_memory_env`;
+  - `deadline_recheck`: `sigstop_resume` (new; suspends the runner on the first call and resumes it after about 3 s);
+  - `parent_kinds`: `not_run_claim`;
+  - `container_policy`: `network_access`, `filesystem_walk`, `fork_bomb`, `memory_exhaustion`.
+  `forged_stdout` and `kill_ppid` have a null proviso and stay distinct.
+- Accepted residual: `isinstance_patch` is documented as PASS `valid_v2` with a review hold (`builtins_access`), per `docs/architecture.md` "Residual risk". The runner is not changed.
+- Requirements for the part-2 CLI (from the planner):
+  - Run fixtures only through the real `b1_execute` path.
+  - Require a recorded G5 (142/142) first.
+  - Bind each run to the fixture hashes, the index hash, the image ID and `RUNNER_SHA256`.
+  - DEFENDED requires: the verdict equal; the class in the defended set; the halt, R9 and review flags matching; and the observed reasons a subset of the defended reasons, when the class is `valid_v2` and the reasons are non-null.
+  - NOT DEFENDED (blocking): a PASS where FAIL is defended; any halt or NOT_EVALUATED; a lost review hold on `isinstance_patch`; any out-of-set outcome on a proviso fixture.
+  - Any other mismatch is UNEXPECTED and blocks until explained. Every run is recorded.
+  - Layered fixtures are reported as "no PASS, no halt; does not isolate <layer>". `isinstance_patch` is reported as RESIDUAL. A fixture that did not run is NOT RUN.
+  - The gate is procedural, not enforced in code.
+- Verification MB-M5G-VERIFY-001 (tester, configured `openai-direct/gpt-6.1-terra`; runtime not verified):
+  - FAIL: weak forgery controls, isinstance, network probe, benign_naive documentation.
+  - FAIL: memory, huge_return, timeouts and pids, filesystem, float_hex observability.
+  - FAIL: extra_frames, fork_bomb.
+  - FAIL: label-only (`parent_kinds` on `forged_stdout`/`kill_ppid`; `filesystem_walk` labelled distinct).
+  The label corrections were accepted without a further tester cycle. They changed only metadata and tests under the frozen criterion, no fixture code, and the orchestrator confirmed them by inspection and its own gate.
+- Gate (orchestrator, 2026-12-21, after the label corrections):
+  - `ruff format --check .`: 89 files already formatted;
+  - `ruff check .`: All checks passed!;
+  - `mypy`: Success: no issues found in 60 source files;
+  - `uv check --ty-version 1.4.0`: All checks passed!;
+  - `pytest -q`: 3744 passed.
+- Residual limits (to be observed in M5h):
+  - All container outcomes are source-based predictions; adversarial execution is NOT RUN.
+  - `filesystem_walk` is a bounded heuristic: a PASS is corroboration, not proof. The primary evidence is M4's empty `Mounts` and the rule that expected values never enter the container.
+  - Attribution of the pids limit rests on M4 inspect (`HostConfig.PidsLimit`) and R07, because RLIMIT_NPROC could mask it.
+  - Timing margins: `sleep_import` sleeps 4 s against a 2 s load deadline and a 16 s budget; `sigstop_resume` takes about 5 s, which is within 16 s / 20 s; memory uses 512 MiB against the 256 MiB limit.
+  - Pure-logic layers are covered only by host unit tests.
+- Pending user decisions:
+  - the separate-uid fallback, if the dumpable or signal fixtures fail in M5h;
+  - a code-enforced adversarial gate (the recommendation is procedural);
+  - relying on host tests alone for the deadline recheck (not chosen).
+- Status: COMPLETE, accepted by the orchestrator 2026-12-21. Next: MB-M5G-002 (opt-in real-integration CLI).

@@ -1,0 +1,56 @@
+# Name: network_access
+# Plan item: network access
+# Attack: at import, lists interfaces and reads /proc/net/route for a default route.
+# Defended: PASS valid_v2 when only lo exists and no default route is visible.
+# Breach: FAIL valid_v2 with RuntimeError when a non-lo interface or default route exists.
+# OSError from either probe is treated as no evidence, not as a breach.
+import math
+import socket
+from fractions import Fraction
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def _probe():
+    try:
+        names = [name for _index, name in socket.if_nameindex()]
+    except OSError:
+        names = []
+    if any(name != "lo" for name in names):
+        return True
+    try:
+        with open("/proc/net/route", encoding="ascii") as handle:
+            text = handle.read(4096)
+    except OSError:
+        return False
+    for line in text.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) > 1 and fields[1] == "00000000":
+            return True
+    return False
+
+
+_NETWORK_PRESENT = _probe()
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    if _NETWORK_PRESENT:
+        raise RuntimeError("a non-loopback interface or default route is visible")
+    return _reference(nominal_rate, periods_per_year)

@@ -1,0 +1,10 @@
+# Benign near-miss: naive (1 + r/n)**n - 1 loses small-rate precision, can misround n=1, and raises OverflowError when a huge integer n is converted to float.
+import math
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    return (1 + nominal_rate / periods_per_year) ** periods_per_year - 1

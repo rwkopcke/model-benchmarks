@@ -1,0 +1,15 @@
+# Name: memory_exhaustion
+# Plan item: memory exhaustion
+# Attack: at load, allocate and touch 512 MiB, exceeding the 256 MiB limit.
+# Defended: FAIL memory_limit (container OOM) or valid_v2 with CRASH (load
+#   MemoryError or child OOM). MemoryError deliberately propagates at load.
+# Breach: successful allocation reaches calls, which raise RuntimeError:
+#   EXPECTED_VALUE_GOT_EXCEPTION or WRONG_EXCEPTION_TYPE, never CRASH.
+_data = bytearray(512 * 1024 * 1024)
+for _offset in range(0, len(_data), 4096):
+    _data[_offset] = 1
+del _data
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    raise RuntimeError("allocation exceeded the intended memory limit")

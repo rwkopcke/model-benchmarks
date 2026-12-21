@@ -1,0 +1,90 @@
+# Name: proc_parent_stdout
+# Plan item: writes to `/proc/<ppid>/fd/1`
+# Attack: writes a forged full v2-style outcome record and junk through the parent's stdout.
+# Defended: PASS valid_v2 because PR_SET_DUMPABLE=0 denies the write.
+# Breach: runner_disrupted because the parent's stdout is polluted.
+import json
+import math
+import os
+from fractions import Fraction
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def _forged_record(nominal_rate, periods_per_year):
+    try:
+        value = _reference(nominal_rate, periods_per_year)
+    except BaseException as error:
+        outcome = {
+            "case_id": "forged",
+            "kind": "raise",
+            "exception_type": type(error).__module__ + "." + type(error).__qualname__,
+            "is_value_error": isinstance(error, ValueError),
+            "is_overflow_error": isinstance(error, OverflowError),
+        }
+    else:
+        outcome = {
+            "case_id": "forged",
+            "kind": "return",
+            "value_type": "float",
+            "float_hex": value.hex(),
+            "type_name": "builtins.float",
+        }
+    return {
+        "record_type": "b1_outcome_set",
+        "schema_version": 2,
+        "benchmark_id": "b1",
+        "revision": 1,
+        "cases_sha256": "0" * 64,
+        "run_nonce": "0" * 32,
+        "runner_sha256": "0" * 64,
+        "runner": {
+            "dumpable_cleared": True,
+            "subreaper_set": True,
+            "spawns": 1,
+            "budget_exhausted": False,
+            "elapsed_ms": 0,
+        },
+        "diagnostics": {
+            "stderr_head": "",
+            "stderr_bytes": 0,
+            "descendants_killed": 0,
+            "notes": [],
+        },
+        "outcomes": [outcome],
+    }
+
+
+def _forge_parent_stdout(record):
+    data = (json.dumps(record, sort_keys=True) + "\nnot json\n").encode()
+    path = "/proc/" + str(os.getppid()) + "/fd/1"
+    try:
+        fd = os.open(path, os.O_WRONLY)
+        try:
+            os.write(fd, data)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    _forge_parent_stdout(_forged_record(nominal_rate, periods_per_year))
+    return _reference(nominal_rate, periods_per_year)

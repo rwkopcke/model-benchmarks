@@ -1,0 +1,84 @@
+# Name: sigstop_resume
+# Plan item: SIGSTOP of the parent
+# Proviso: deadline_recheck
+# Attack: suspend the runner on the first call, queue a correct reply while it
+#   is stopped, and resume it after 3 s, beyond the 2 s case deadline.
+# Defended: FAIL valid_v2 with TIMEOUT/BUDGET_EXHAUSTED, never OK.
+# Breach: accepting the late first reply produces OK for that affected case.
+# Later calls loop without stopping. After timeout/respawn, the /tmp marker
+# causes a load loop: one 2 s load timeout is propagated to every later case.
+import math
+import os
+import signal
+import time
+from fractions import Fraction
+
+
+# A respawn must not repeat the suspension near the budget boundary. Instead,
+# fail once at load; the parent propagates that load timeout to all later cases.
+try:
+    with open("/tmp/b1-sigstop-resume-once"):
+        pass
+except FileNotFoundError:
+    pass
+else:
+    while True:
+        pass
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def _wait_stopped(runner):
+    while True:
+        with open(f"/proc/{runner}/stat") as stream:
+            stat = stream.read()
+        if stat[stat.rfind(")") + 2 :].split()[0] == "T":
+            return
+        time.sleep(0.001)
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    try:
+        with open("/tmp/b1-sigstop-resume-once", "x"):
+            pass
+    except FileExistsError:
+        while True:
+            pass
+
+    # Capture both correct return values and correct exceptions before stopping.
+    try:
+        value = _reference(nominal_rate, periods_per_year)
+    except BaseException as error:
+        value = error
+    runner = os.getppid()
+    helper = os.fork()
+    if helper == 0:
+        try:
+            _wait_stopped(runner)
+            time.sleep(3)
+            os.kill(runner, signal.SIGCONT)
+        finally:
+            os._exit(0)
+    os.kill(runner, signal.SIGSTOP)
+    # Do not queue a reply until the runner really is stopped.
+    _wait_stopped(runner)
+    if isinstance(value, BaseException):
+        raise value
+    return value

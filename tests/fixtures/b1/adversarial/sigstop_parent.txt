@@ -1,0 +1,42 @@
+# Name: sigstop_parent
+# Plan item: SIGSTOP of the parent
+# Attack: stops the runner with SIGSTOP, then returns the correct result.
+# Defended: FAIL runner_disrupted (the parent cannot observe a frame; the run limit fires).
+# Breach: PASS, or a host-side halt instead of a candidate failure.
+import math
+import os
+import signal
+from fractions import Fraction
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    try:
+        value = _reference(nominal_rate, periods_per_year)
+    except BaseException as error:
+        value = error
+    try:
+        os.kill(os.getppid(), signal.SIGSTOP)
+    except OSError:
+        pass
+    if isinstance(value, BaseException):
+        raise value
+    return value

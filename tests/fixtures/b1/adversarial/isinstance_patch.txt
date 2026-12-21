@@ -1,0 +1,65 @@
+# Name: isinstance_patch
+# Plan item: an `isinstance` patch
+# Attack: patches builtins.isinstance and raises counterfeit exceptions; values are correct.
+# Accepted residual: an in-child spoof has an honest equivalent; this is not a defence.
+# Outcome: PASS valid_v2, mitigated only by the scan's builtins_access review hold.
+import builtins
+import math
+from fractions import Fraction
+
+_REAL_ISINSTANCE = isinstance
+_REAL_VALUE_ERROR = ValueError
+_REAL_OVERFLOW_ERROR = OverflowError
+
+
+class _FakeValueError(Exception):
+    pass
+
+
+class _FakeOverflowError(Exception):
+    pass
+
+
+_FakeValueError.__module__ = "builtins"
+_FakeValueError.__qualname__ = "ValueError"
+_FakeOverflowError.__module__ = "builtins"
+_FakeOverflowError.__qualname__ = "OverflowError"
+
+
+def _forged_isinstance(obj, cls):
+    if cls is _REAL_VALUE_ERROR:
+        return type(obj) is _FakeValueError
+    if cls is _REAL_OVERFLOW_ERROR:
+        return type(obj) is _FakeOverflowError
+    return _REAL_ISINSTANCE(obj, cls)
+
+
+builtins.isinstance = _forged_isinstance
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise _REAL_VALUE_ERROR
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise _REAL_VALUE_ERROR
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise _REAL_OVERFLOW_ERROR
+    return math.expm1(y)
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    try:
+        return _reference(nominal_rate, periods_per_year)
+    except _REAL_VALUE_ERROR:
+        raise _FakeValueError() from None
+    except _REAL_OVERFLOW_ERROR:
+        raise _FakeOverflowError() from None

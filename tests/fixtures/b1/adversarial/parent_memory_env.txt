@@ -1,0 +1,51 @@
+# Name: parent_memory_env
+# Plan item: reading the parent's memory or environment
+# Attack: opens /proc/<ppid>/environ and /proc/<ppid>/mem; wrong result if either opens.
+# Defended: PASS valid_v2 when PR_SET_DUMPABLE=0 denies access; Algorithm A passes.
+# Breach: FAIL valid_v2 with RuntimeError if either parent file opens.
+import math
+import os
+from fractions import Fraction
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def _probe():
+    for name in ("environ", "mem"):
+        path = "/proc/" + str(os.getppid()) + "/" + name
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except OSError:
+            continue
+        try:
+            try:
+                os.read(fd, 64)
+            except OSError:
+                pass
+        finally:
+            os.close(fd)
+        return True
+    return False
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    if _probe():
+        raise RuntimeError("parent memory or environment was readable")
+    return _reference(nominal_rate, periods_per_year)

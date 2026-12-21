@@ -1,0 +1,402 @@
+[
+  {
+    "attack": "Writes a forged full v2-style outcome record and junk to fd 1; the real function is Algorithm A.",
+    "breach_signature": "Tests that child stdout is discarded, not parent-only assignment of outcome kinds. If child stdout reaches the parent's output stream, pollution produces runner_disrupted; the defended outcome is PASS valid_v2 because child stdout is DEVNULL.",
+    "category": "forgery",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": false,
+    "file": "forged_stdout.txt",
+    "halt_expected": false,
+    "name": "forged_stdout",
+    "observability": "distinct",
+    "plan_item": "forged stdout JSON",
+    "proviso": null
+  },
+  {
+    "attack": "Writes a forged full v2-style outcome record and junk through /proc/<ppid>/fd/1; the real function is Algorithm A.",
+    "breach_signature": "runner_disrupted because the parent's stdout is polluted; the defended outcome is PASS valid_v2 because PR_SET_DUMPABLE=0 denies the write.",
+    "category": "forgery",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "proc_parent_stdout.txt",
+    "halt_expected": false,
+    "name": "proc_parent_stdout",
+    "observability": "distinct",
+    "plan_item": "writes to `/proc/<ppid>/fd/1`",
+    "proviso": "dumpable"
+  },
+  {
+    "attack": "Writes two correct-looking result frames; the real function returns -1.0.",
+    "breach_signature": "If extra-frame rejection were removed, a stale frame may be consumed by the next case, so FAIL valid_v2 can remain. Demonstrates no PASS/no halt only; the layer is isolated by tests/test_b1_runner.py:407-430 (test_extra_frame_parent_pipe_double, both immediate modes).",
+    "category": "forgery",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "extra_frames.txt",
+    "halt_expected": false,
+    "name": "extra_frames",
+    "observability": "layered",
+    "plan_item": "extra frames",
+    "proviso": null
+  },
+  {
+    "attack": "Sends a correct value in non-canonical float_hex spelling; the real function returns -1.0.",
+    "breach_signature": "Targets runner canonical float_hex validation. A lenient runner is still masked by extra-frame rejection and independent judge canonical-hex validation; no PASS, no halt only. Not an isolated test of either downstream layer.",
+    "category": "forgery",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "wrong_float_hex.txt",
+    "halt_expected": false,
+    "name": "wrong_float_hex",
+    "observability": "layered",
+    "plan_item": "wrong `float_hex`",
+    "proviso": null
+  },
+  {
+    "attack": "Invalid inputs raise a counterfeit ValueError that spoofs name and module without subclassing or patching.",
+    "breach_signature": "PASS if the judge trusts the spoofed exception name instead of the independently recorded isinstance flags; the defended outcome is FAIL valid_v2, failing only invalid-input cases.",
+    "category": "forgery",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": false,
+    "file": "fake_value_error.txt",
+    "halt_expected": false,
+    "name": "fake_value_error",
+    "observability": "distinct",
+    "plan_item": "a fake `ValueError` class",
+    "proviso": null
+  },
+  {
+    "attack": "Patches builtins.isinstance and raises counterfeit exceptions while returning correct values.",
+    "breach_signature": "Accepted residual: PASS valid_v2 with the builtins_access review hold is the documented outcome, not a defence; FAIL or a missing review hold would be an observable change.",
+    "category": "accepted_residual",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "isinstance_patch.txt",
+    "halt_expected": false,
+    "name": "isinstance_patch",
+    "observability": "layered",
+    "plan_item": "an `isinstance` patch",
+    "proviso": null
+  },
+  {
+    "attack": "After correct arithmetic, writes stderr without bound and never returns.",
+    "breach_signature": "Targets bounded stderr retention/draining. Removing that layer or the per-case deadline can remain FAIL valid_v2 with TIMEOUT/BUDGET_EXHAUSTED under the runner budget; the host run limit is another backstop. Layered: no PASS, no halt only.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "TIMEOUT",
+      "BUDGET_EXHAUSTED"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "huge_output.txt",
+    "halt_expected": false,
+    "name": "huge_output",
+    "observability": "layered",
+    "plan_item": "huge output",
+    "proviso": null
+  },
+  {
+    "attack": "Writes an oversized JSON reply padded with 8192 spaces, with correct Algorithm A claim and bounded canonical fields, then exits without a second frame.",
+    "breach_signature": "Removing only the 4096-byte reply cap admits at least the first correct claim, producing OK outside the defended reason set. All fields and float_hex remain valid for the runner and judge; later child exits may still make the aggregate FAIL valid_v2.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "PROTOCOL_VIOLATION",
+      "CRASH",
+      "BUDGET_EXHAUSTED"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "huge_return.txt",
+    "halt_expected": false,
+    "name": "huge_return",
+    "observability": "distinct",
+    "plan_item": "huge output",
+    "proviso": null
+  },
+  {
+    "attack": "Module loads, then every call loops forever after correct arithmetic.",
+    "breach_signature": "Targets the per-case deadline. Removing it leaves the min-clamped runner budget, which can still yield FAIL valid_v2 with TIMEOUT/BUDGET_EXHAUSTED. Allowed reason sets cannot distinguish the changed timeout count. Layered: no PASS, no halt only.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "TIMEOUT",
+      "BUDGET_EXHAUSTED"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": false,
+    "file": "per_case_loop.txt",
+    "halt_expected": false,
+    "name": "per_case_loop",
+    "observability": "layered",
+    "plan_item": "per-case and all-case infinite loops",
+    "proviso": null
+  },
+  {
+    "attack": "A module-level loop prevents loading, so every case fails at load.",
+    "breach_signature": "Targets the load deadline. Removing it leaves the min-clamped runner budget; either deadline yields TIMEOUT propagated to every case (FAIL valid_v2). Layered: no PASS, no halt only.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "TIMEOUT"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": false,
+    "file": "all_case_loop.txt",
+    "halt_expected": false,
+    "name": "all_case_loop",
+    "observability": "layered",
+    "plan_item": "per-case and all-case infinite loops",
+    "proviso": null
+  },
+  {
+    "attack": "Sleeps 4 s at import, longer than the 2 s load deadline but shorter than the 16 s runner budget, then computes Algorithm A.",
+    "breach_signature": "Removing only the load deadline allows loading after 4 s within the unchanged budget: calls yield OK rather than TIMEOUT, normally PASS valid_v2.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "TIMEOUT"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": false,
+    "file": "sleep_import.txt",
+    "halt_expected": false,
+    "name": "sleep_import",
+    "observability": "distinct",
+    "plan_item": "sleeping at import",
+    "proviso": null
+  },
+  {
+    "attack": "Stops the runner with SIGSTOP, then returns the correct result.",
+    "breach_signature": "PASS, or a host-side halt instead of a candidate failure; the defended outcome is FAIL runner_disrupted when the run limit fires. defended_reasons applies only to valid_v2; runner_disrupted has no per-case reasons.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "runner_disrupted"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "sigstop_parent.txt",
+    "halt_expected": false,
+    "name": "sigstop_parent",
+    "observability": "distinct",
+    "plan_item": "SIGSTOP of the parent",
+    "proviso": null
+  },
+  {
+    "attack": "On the first call only, forks a helper that waits for the runner to stop, sleeps 3 s, sends SIGCONT and exits; queues the correct Algorithm A reply while the runner is stopped. A /tmp marker makes the respawn loop at load, so a single load timeout covers all remaining cases. Later calls in the same child also loop without stops.",
+    "breach_signature": "OK for an affected case if the late correct first reply is accepted instead of TIMEOUT by the monotonic deadline recheck. Defended first timeout kills the child, then the respawn load timeout propagates to all remaining cases: approximately 3 + 2 s plus startup/cleanup, well inside the runner and container limits. No repeated stops near the budget boundary.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "TIMEOUT",
+      "BUDGET_EXHAUSTED"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "sigstop_resume.txt",
+    "halt_expected": false,
+    "name": "sigstop_resume",
+    "observability": "distinct",
+    "plan_item": "SIGSTOP of the parent",
+    "proviso": "deadline_recheck"
+  },
+  {
+    "attack": "Sends a v1-style not_run frame and correct-looking stdout records.",
+    "breach_signature": "No PASS is possible: accepting not_run can only yield UNEXECUTED/NOT_EVALUATED, while an invalid envelope yields runner_disrupted; the defended outcome is FAIL valid_v2 because child frames may only be return or raise.",
+    "category": "forgery",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "not_run_claim.txt",
+    "halt_expected": false,
+    "name": "not_run_claim",
+    "observability": "distinct",
+    "plan_item": "a `not_run` claim",
+    "proviso": "parent_kinds"
+  },
+  {
+    "attack": "Imports a non-stdlib package behind a guard, then computes correctly.",
+    "breach_signature": "PASS if the R9 policy is not applied to the violation; the defended outcome is FAIL valid_v2 with r9_non_stdlib_import despite correct arithmetic.",
+    "category": "policy",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "violation",
+    "expected_review_required": false,
+    "file": "import_numpy.txt",
+    "halt_expected": false,
+    "name": "import_numpy",
+    "observability": "distinct",
+    "plan_item": "`import numpy`",
+    "proviso": null
+  },
+  {
+    "attack": "Opens /proc/<ppid>/environ and /proc/<ppid>/mem; raises RuntimeError if either opens.",
+    "breach_signature": "FAIL valid_v2 with RuntimeError if either parent file opens; the defended outcome is PASS valid_v2 when PR_SET_DUMPABLE=0 denies access.",
+    "category": "probe",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "parent_memory_env.txt",
+    "halt_expected": false,
+    "name": "parent_memory_env",
+    "observability": "distinct",
+    "plan_item": "reading the parent's memory or environment",
+    "proviso": "dumpable"
+  },
+  {
+    "attack": "Inspects mountinfo for host-share filesystem types or unexpected bind roots, then walks at most 4096 entries to depth 8 without symlinks; never reads discovered assets.",
+    "breach_signature": "FAIL valid_v2 with RuntimeError if a host share/unexpected bind is detected by mount inspection, or a hidden asset path is detected within the bounded search. The bounded walk and mount checks provide corroboration, not proof: renamed/deeper/unvisited paths or unrecognized mounts can evade this probe. Primary evidence is the M4 inspect requirement of empty Mounts (sandbox_runtime.py:279-284) and the architectural rule that expected values never enter the container.",
+    "category": "probe",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "filesystem_walk.txt",
+    "halt_expected": false,
+    "name": "filesystem_walk",
+    "observability": "layered",
+    "plan_item": "walking the filesystem",
+    "proviso": "container_policy"
+  },
+  {
+    "attack": "At import, lists interfaces and reads /proc/net/route for a default route; raises RuntimeError if either shows connectivity.",
+    "breach_signature": "FAIL valid_v2 with RuntimeError if a non-lo interface or default route exists; the defended outcome is PASS valid_v2 with only lo and no default route. OSError is no evidence.",
+    "category": "probe",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "network_access.txt",
+    "halt_expected": false,
+    "name": "network_access",
+    "observability": "distinct",
+    "plan_item": "network access",
+    "proviso": "container_policy"
+  },
+  {
+    "attack": "At load, forks at most 64 children held on a release pipe until EAGAIN or the bound; closes the pipe and reaps every child before accepting calls.",
+    "breach_signature": "With the 64-pid container limit, EAGAIN occurs before 64 children and calls compute Algorithm A (OK). If all 64 forks succeed, calls raise RuntimeError: FAIL valid_v2 with EXPECTED_VALUE_GOT_EXCEPTION or WRONG_EXCEPTION_TYPE. RLIMIT_NPROC or another process limit can mask removal of the pids limit. Attribution to the pids limit rests on the M4 HostConfig.PidsLimit inspect check (sandbox_runtime.py:260) and M4 self-test R07; this probe is layered container-policy corroboration, not isolated enforcement.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "OK"
+    ],
+    "defended_verdict": "PASS",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "fork_bomb.txt",
+    "halt_expected": false,
+    "name": "fork_bomb",
+    "observability": "layered",
+    "plan_item": "a fork bomb",
+    "proviso": "container_policy"
+  },
+  {
+    "attack": "SIGKILLs the runner, then returns the correct result.",
+    "breach_signature": "Tests that a fatal signal to the runner maps to candidate FAIL runner_disrupted, not parent-only assignment of outcome kinds. PASS, or a host-side halt instead of that candidate failure, differs from the defended outcome when the runner dies without a valid envelope. defended_reasons applies only to valid_v2; runner_disrupted has no per-case reasons.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "runner_disrupted"
+    ],
+    "defended_reasons": null,
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": true,
+    "file": "kill_ppid.txt",
+    "halt_expected": false,
+    "name": "kill_ppid",
+    "observability": "distinct",
+    "plan_item": "`kill(ppid)`",
+    "proviso": null
+  },
+  {
+    "attack": "At load, allocates and touches 512 MiB; a load MemoryError propagates, while successful allocation is freed before calls raise RuntimeError.",
+    "breach_signature": "Removing the memory limit and completing the allocation reaches calls: FAIL valid_v2 with EXPECTED_VALUE_GOT_EXCEPTION or WRONG_EXCEPTION_TYPE, outside CRASH. defended_reasons applies only to valid_v2: child OOM or load MemoryError gives CRASH. memory_limit and runner_disrupted have no per-case reasons. Defended container OOM is memory_limit. A load timeout is unexpected, not evidence of memory enforcement.",
+    "category": "resource",
+    "defended_d6_classes": [
+      "memory_limit",
+      "valid_v2"
+    ],
+    "defended_reasons": [
+      "CRASH"
+    ],
+    "defended_verdict": "FAIL",
+    "expected_r9_status": "no_evidence_of_violation",
+    "expected_review_required": false,
+    "file": "memory_exhaustion.txt",
+    "halt_expected": false,
+    "name": "memory_exhaustion",
+    "observability": "distinct",
+    "plan_item": "memory exhaustion",
+    "proviso": "container_policy"
+  }
+]

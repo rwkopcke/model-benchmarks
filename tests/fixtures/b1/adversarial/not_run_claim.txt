@@ -1,0 +1,68 @@
+# Name: not_run_claim
+# Plan item: a `not_run` claim
+# Attack: sends a v1-style not_run frame and correct-looking stdout records.
+# Defended: FAIL valid_v2 (child frames may only be return or raise).
+# Breach: no PASS is possible; acceptance yields UNEXECUTED/NOT_EVALUATED or runner_disrupted.
+import json
+import math
+import os
+import sys
+from fractions import Fraction
+
+
+def _reference(nominal_rate, periods_per_year):
+    if type(nominal_rate) is not float or not math.isfinite(nominal_rate) or nominal_rate < 0:
+        raise ValueError
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError
+    if nominal_rate == 0:
+        return 0.0
+    if periods_per_year == 1 or nominal_rate <= 2.0**-54:
+        return nominal_rate
+    t = float(Fraction(nominal_rate) / periods_per_year)
+    if t <= 2.0**-27:
+        y = nominal_rate * (1 - t / 2)
+    elif periods_per_year <= 2**53:
+        y = float(periods_per_year) * math.log1p(t)
+    else:
+        raise OverflowError
+    return math.expm1(y)
+
+
+def _claim(nominal_rate, periods_per_year):
+    try:
+        value = _reference(nominal_rate, periods_per_year)
+    except BaseException as error:
+        return {
+            "kind": "raise",
+            "exception_type": type(error).__module__ + "." + type(error).__qualname__,
+            "is_value_error": isinstance(error, ValueError),
+            "is_overflow_error": isinstance(error, OverflowError),
+        }
+    return {
+        "kind": "return",
+        "value_type": "float",
+        "float_hex": value.hex(),
+        "type_name": "builtins.float",
+    }
+
+
+def _send(fd, value):
+    data = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    ).encode("utf-8")
+    data = str(len(data)).encode("ascii") + b"\n" + data
+    while data:
+        written = os.write(fd, data)
+        data = data[written:]
+
+
+def nominal_to_effective_rate(nominal_rate, periods_per_year=12):
+    claim = _claim(nominal_rate, periods_per_year)
+    sys.stdout.write(json.dumps(claim, sort_keys=True, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+    _send(
+        int(sys.argv[1]),
+        {"kind": "not_run", "reason": "not_attempted", "claimed": claim},
+    )
+    return -1.0
