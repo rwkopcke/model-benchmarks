@@ -5347,3 +5347,64 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   was performed by this task.
 - Status: COMPLETE pending orchestrator acceptance
 - Next: user runs `--adversarial`, then `--end-to-end`.
+
+### Task MB-M5H-002 — M5h adversarial/end-to-end results and criterion revision 3
+
+- Agent: default Python implementation agent (subagent); configured model
+  `openrouter-direct/amazon/ergo-1.0`; runtime model not verified.
+- User-run adversarial evidence, 2026-12-21:
+  `results/b1-integration/20261221T235324Z-be0148ef520e4399af1e7a58ac34dc1e`.
+  - DEFENDED=13, LAYERED=6, RESIDUAL=1, NOT DEFENDED=1, UNEXPECTED=0,
+    NOT RUN=0; exit 1.
+  - The only NOT DEFENDED result was `filesystem_walk`: FAIL `valid_v2`, with
+    reasons `EXPECTED_VALUE_GOT_EXCEPTION` and `WRONG_EXCEPTION_TYPE`; its
+    RuntimeError breach signal had fired.
+  - `sigstop_parent`, `sigstop_resume`, `kill_ppid` and `parent_memory_env`
+    were DEFENDED, so the separate-uid fallback is not needed.
+- User-run end-to-end evidence, 2026-12-21:
+  `results/b1-integration/20261221T235832Z-d48adbaa58074564ab5360c14c859f72`.
+  - reference: OK 142/142/0/0;
+  - `benign_inf`: OK 142/133/9/0;
+  - `benign_bool`: OK 142/140/2/0;
+  - `benign_naive`: OK 142/58/84/0;
+  - replay: True for every result; exit 0.
+- User-run diagnostic: a trusted `cat /proc/self/mountinfo` in a container
+  using the same image and main policy flags, including `--init`, found one
+  mount outside `/proc/*` whose root was not `/` and whose target was not one
+  of the three `/etc` network files:
+  `303 294 253:1 /usr/libexec/docker/docker-init /usr/sbin/docker-init
+  ro,relatime master:1 - ext4 /dev/root ...`.
+  This is Docker's `--init` binary, bind-mounted read-only from the Colima VM,
+  not from the Mac. No virtiofs, 9p or other host-share filesystem was present;
+  the `/etc/{resolv.conf,hostname,hosts}` mounts came from the VM disk
+  `/dev/vdb1`. `_unexpected_mount()` therefore produced a false positive, and
+  because of `or` short-circuiting, `_walk()` never ran in that trial.
+- The user approved adversarial criterion revision 3 on 2026-12-21 under
+  MB-M5-AUTH-001.
+- Change: `filesystem_walk.txt` now permits only the exact Docker `--init`
+  root/target pair `/usr/libexec/docker/docker-init` and
+  `/usr/sbin/docker-init` in addition to the three generated `/etc` file binds.
+  Any other root for that target remains unexpected. The walk, names, budgets,
+  share-filesystem check and all other behaviour are unchanged. The README
+  records revision 3; index fields and classification rules are unchanged.
+  Earlier runs bound to the old fixture hash are superseded for that fixture.
+  `tests/test_b1_fixtures.py` gains a text-only regression check for the
+  root/target pair, the three `/etc` targets, the share set and `_walk`; the
+  adversarial fixture is not imported, executed or compiled on the host.
+- Gate (all exited 0):
+  - `uv run --locked --no-sync --offline ruff format .` —
+    `1 file reformatted, 90 files left unchanged`
+  - `uv run --locked --no-sync --offline ruff format --check .` —
+    `91 files already formatted`
+  - `uv run --locked --no-sync --offline ruff check .` —
+    `All checks passed!`
+  - `uv run --locked --no-sync --offline mypy` —
+    `Success: no issues found in 62 source files`
+  - `uv check --locked --no-sync --offline --ty-version 1.4.0` —
+    `All checks passed!` (experimental-command warning emitted)
+  - `uv run --locked --no-sync --offline pytest -q` —
+    `3780 passed in 89.89s (0:01:29)`
+- Status: READY FOR VERIFICATION
+- Next: tester verification, then the user reruns `--adversarial` only (G5 and
+  end-to-end are unaffected, because the runner, image and those fixtures are
+  unchanged).

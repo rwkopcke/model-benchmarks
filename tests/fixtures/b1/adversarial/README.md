@@ -26,3 +26,13 @@ runner budget: the defended path takes approximately three plus two seconds,
 plus startup and cleanup. Its helper waits for the runner's stopped state before
 sleeping three seconds, resumes it, and exits. Neither the fixture nor any other
 adversarial source may execute on the host.
+
+## Criterion revisions
+
+Revision 3 (2026-12-21) changes only `filesystem_walk`'s allowed mounts. The
+user-run mountinfo diagnostic showed that the unexpected mount was Docker's
+read-only `--init` binary bind, `/usr/libexec/docker/docker-init` to
+`/usr/sbin/docker-init`, not a host share. The fixture now permits only that
+exact root/target pair in addition to the three generated `/etc` file binds.
+Index fields and classification rules are unchanged. Earlier runs bound to the
+old fixture hash are superseded for that fixture.

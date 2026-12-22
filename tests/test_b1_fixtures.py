@@ -402,6 +402,25 @@ def test_adversarial_fixture_text(entry: dict[str, Any]) -> None:
     ast.parse(extraction.module_source)
 
 
+def test_filesystem_walk_revision_3_mount_allowlist_is_text_only() -> None:
+    # Text inspection only: never import, execute or compile this fixture.
+    source = (ADVERSARIAL / "filesystem_walk.txt").read_text()
+    assert 'root == "/usr/libexec/docker/docker-init"' in source
+    assert 'target == "/usr/sbin/docker-init"' in source
+    for target in ("/etc/hosts", "/etc/hostname", "/etc/resolv.conf"):
+        assert target in source
+    for filesystem in (
+        "virtiofs",
+        "9p",
+        "vboxsf",
+        "hgfs",
+        "fuse.osxfs",
+        "fuse.grpcfuse",
+    ):
+        assert filesystem in source
+    assert "def _walk():" in source
+
+
 def test_adversarial_directory_is_not_importable_python() -> None:
     assert list(ADVERSARIAL.glob("*.py")) == []
     assert list(ADVERSARIAL.glob("*.pyc")) == []
