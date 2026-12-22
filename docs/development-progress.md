@@ -5443,3 +5443,50 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   - independent review (advisor audit only with user approval);
   - ledger closure;
   - verbatim `docs/reports/M5-implementation.md`.
+
+### M5i — closing independent review (2026-12-22)
+
+- User authorized a tester review plus an advisor audit. The advisor is not
+  launchable by the orchestrator in this session, so the user runs it in a
+  separate OpenCode session from an orchestrator-written brief (user choice,
+  option 1).
+- **MB-M5I-VERIFY-001** (tester, configured `openai-direct/gpt-6.1-terra`;
+  runtime not verified): FAIL, then PASS.
+- **Blocking finding 1, fixed (MB-M5I-001):** the G5 gate checked the literal
+  `RUNNER_SHA256`, not the runner bytes actually sent.
+  - Fix: `b1_execute.py` hashes `envelope.program.encode()` immediately before
+    the sole `session.run`. A mismatch gives `harness_error` with code
+    `runner_pin_mismatch`, halt, and no run. It covers `execute_extraction` and
+    `run_g5`.
+  - Test: `test_runner_pin_mismatch_blocks_session_run` (both paths).
+  - Agent: junior-coder (configured `openrouter-direct/amazon/ergo-1.0`;
+    runtime not verified).
+  - `RUNNER_SOURCE`, `RUNNER_SHA256` and `G5_RECORDED` are unchanged, so the
+    recorded G5 remains valid.
+- **Finding 2 (review-hold enforcement), orchestrator disposition: non-blocking
+  for M5.**
+  - M5 has no publication or reporting path.
+  - `review_required` is persisted in the extraction and judge reports and
+    checked on replay (`b1_trial.py:229–237, 418–423, 720–723, 766–767`).
+  - **Binding requirement carried forward:** the first feature that publishes,
+    reports or compares results (M7) must enforce the hold. A flagged result
+    cannot be released until a human review record exists
+    (`docs/b1-acceptance.md:916–919`).
+- **Finding 3 (D5 wording), clarification:** D5 closure applies to non-terminal
+  first attempts (FAILED → `recover_interrupted` → ABORTED →
+  INCOMPLETE_EVALUATION), as accepted in MB-M5F-001. A PASSED first attempt is
+  already terminal and is not closed. There is no code change.
+- **Evidence-inspection limitation:** the tester's structured JSON inspection
+  commands were denied. The orchestrator inspected the M5h evidence directly:
+  the revision 2 and revision 3 fixture hashes differ only in
+  `filesystem_walk.txt`, the image ID matches, and the G5 pair matches the
+  literal pins.
+- Orchestrator gate after MB-M5I-001:
+  - `ruff format --check .`: 91 files already formatted;
+  - `ruff check .`: All checks passed!;
+  - `mypy`: no issues in 62 source files;
+  - `uv check --ty-version 1.4.0`: All checks passed!;
+  - `pytest -q`: 3782 passed.
+- MB-M5I-001: COMPLETE, accepted by the orchestrator 2026-12-22.
+- Next: the user-run advisor audit, then routing of the audit findings, ledger
+  closure and verbatim `docs/reports/M5-implementation.md`.

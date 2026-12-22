@@ -4,6 +4,7 @@ Candidate text is data here. Only the supplied sandbox session may execute it.
 This module neither persists artifacts nor closes trials.
 """
 
+import hashlib
 import platform
 import secrets
 import statistics
@@ -355,6 +356,13 @@ def _execute(
             envelope, cap=sandbox.SandboxLimits().envelope_cap_bytes
         )
         digest = jsonio.sha256_hex(framed)
+        if hashlib.sha256(envelope.program.encode()).hexdigest() != RUNNER_SHA256:
+            return finish(
+                "harness_error",
+                "runner_pin_mismatch",
+                code="runner_pin_mismatch",
+                halt=True,
+            )
         result = session.run(envelope)
     except sandbox.SandboxRefusedError as exc:
         return finish(

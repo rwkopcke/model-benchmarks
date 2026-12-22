@@ -158,6 +158,30 @@ def test_runner_hash_binding() -> None:
     assert controller.RUNNER_SHA256 == b1_runner_source.RUNNER_SHA256
 
 
+@pytest.mark.parametrize("g5", [False, True], ids=["execute_extraction", "run_g5"])
+def test_runner_pin_mismatch_blocks_session_run(
+    monkeypatch: pytest.MonkeyPatch, g5: bool
+) -> None:
+    monkeypatch.setattr(
+        controller, "RUNNER_SOURCE", controller.RUNNER_SOURCE + "\n# unpinned\n"
+    )
+    session = FakeSession()
+    if g5:
+        report = controller.run_g5("pass", session)
+        outcome = report.outcome
+        assert not report.passed
+    else:
+        outcome = controller.execute_extraction(extraction(), session)
+    assert outcome.kind == "harness_error"
+    assert outcome.finding_codes == ("runner_pin_mismatch",)
+    assert outcome.halt
+    assert outcome.verification is not None
+    assert outcome.verification.outcome == AcceptanceOutcome.NOT_EVALUATED
+    assert outcome.verification.evidence is None
+    assert outcome.verification.unavailable_reason == "runner_pin_mismatch"
+    assert not session.calls
+
+
 @pytest.mark.parametrize("gate_pair", [None, ("wrong-image", "0" * 64)])
 def test_g5_gate(
     monkeypatch: pytest.MonkeyPatch, gate_pair: tuple[str, str] | None

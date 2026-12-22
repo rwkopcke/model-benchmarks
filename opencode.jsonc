@@ -513,7 +513,12 @@
         {
           "action": "subagent",
           "resource": "local-explorer",
-          "effect": "deny"
+          "effect": "allow"
+        },
+        {
+          "action": "subagent",
+          "resource": "advisor",
+          "effect": "allow"
         }
       ]
     },
