@@ -5528,3 +5528,26 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - M5i: COMPLETE. M5: COMPLETE, accepted by the orchestrator 2026-12-22.
 - Next: user commit of the M5 closure; review of the global and project
   `opencode.jsonc` files with the user. M6 requires new user authorization.
+
+### Housekeeping: MB-CFG-002 — configuration review after M5 (2026-12-22)
+
+- User-applied global configuration change: `disabled_providers` replaced by
+  `policies` (deny `*`, then allow the six providers named in `AGENTS.md`);
+  OpenRouter Ergo `allow_fallbacks` set to `false`. Providers, models and key
+  references are otherwise unchanged. User-confirmed: six providers listed, no
+  policy warnings in the log, every project agent shows its pinned model.
+- Project `opencode.jsonc` (user-applied):
+  - commit 48ff17d removed the orchestrator's `local-explorer` subagent allow;
+  - an orchestrator allow for `git diff *` (for ranged diffs), with denies for
+    `--output`, `--no-index`, `--ext-diff` and paths containing `hidden`, was
+    approved and applied by the user.
+- Backups outside the repository: `~/opencode.jsonc.global.bak-2026-12-22`,
+  `~/opencode.jsonc.model-benchmarks.bak-2026-12-22b`.
+- `AGENTS.md` "Configuration layering": binding provider-policy bullet added
+  (user-approved).
+- Deferred or declined by the user: hiding extra LM Studio models (left as is);
+  switching OpenRouter to `@opencode/ai/providers/openrouter` (deferred);
+  removing `local-explorer` from global agent definitions (declined); duplicate
+  permission entries (ignored).
+- Verification: NOT RUN, not required (documentation and configuration only).
+- Next: user authorization of M6.

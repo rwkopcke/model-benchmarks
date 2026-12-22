@@ -58,6 +58,11 @@ The binding architecture is documented in `docs/architecture.md`.
   Before delegating, the orchestrator confirms each target agent has a project
   model (`opencode --standalone debug agents`). If any agent lacks a model, it stops and reports.
 - local-explorer is not used in this project.
+- The global configuration controls provider access with `policies` (deny `*`,
+  then allow `anthropic-direct`, `openai-direct`, `google-direct`,
+  `openrouter-direct`, `lmstudio`, `omlx`). Project files may not add provider
+  policies. OpenRouter Ergo routing is pinned to Amazon Bedrock with
+  `allow_fallbacks: false`.
 - Changes to either `opencode.jsonc` require user approval and are applied by an
   authorized coding agent, with a dated backup kept outside the repository.
 - Approval triggers are those listed in `docs/Objective.md`; the standing

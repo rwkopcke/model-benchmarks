@@ -514,7 +514,12 @@
           "action": "subagent",
           "resource": "advisor",
           "effect": "allow"
-        }
+        },
+        { "action": "shell", "resource": "git diff *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff *--output*", "effect": "deny" },
+        { "action": "shell", "resource": "git diff *--no-index*", "effect": "deny" },
+        { "action": "shell", "resource": "git diff *--ext-diff*", "effect": "deny" },
+        { "action": "shell", "resource": "git diff *hidden*", "effect": "deny" }
       ]
     },
     "senior-coder": {
