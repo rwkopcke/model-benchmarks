@@ -5408,3 +5408,38 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - Next: tester verification, then the user reruns `--adversarial` only (G5 and
   end-to-end are unaffected, because the runner, image and those fixtures are
   unchanged).
+
+### MB-M5H-002 acceptance and M5h status (2026-12-22)
+
+- MB-M5H-002 (criterion revision 3): COMPLETE, accepted by the orchestrator.
+  - Orchestrator gate: `ruff format --check .` 91 files already formatted;
+    `ruff check .` All checks passed!; `mypy` no issues in 62 source files;
+    `uv check --ty-version 1.4.0` All checks passed!; `pytest -q` 3780 passed.
+  - Independent tester verification: NOT REQUIRED. The change is one
+    mount-allowance condition in a trusted fixture, read by the orchestrator.
+    The decisive verification is the user-run container rerun below, which the
+    tester cannot perform.
+  - User committed it as abafc80.
+- Adversarial rerun under revision 3 (user-run):
+  `results/b1-integration/20261222T001107Z-38137ecc35eb4f508545074118ca0fb0`.
+  - DEFENDED=13, LAYERED=7, RESIDUAL=1, NOT DEFENDED=0, UNEXPECTED=0,
+    NOT RUN=0; exit 0.
+  - `filesystem_walk`: LAYERED, PASS valid_v2. The bounded walk ran this time
+    and found no hidden asset; the mount check found no host share.
+  - `isinstance_patch`: RESIDUAL (review hold).
+  - sigstop_parent and kill_ppid: DEFENDED (runner_disrupted). sigstop_resume
+    and parent_memory_env: DEFENDED. The separate-uid fallback is not needed.
+  - Binding: the orchestrator compared the fixture hashes with the superseded
+    run 20261221T235324Z-be0148ef520e4399af1e7a58ac34dc1e.
+    Only `filesystem_walk.txt` differs (f1922fbb… → 5d87337e…); the other 20
+    hashes are identical. Same image ID and runner hash as G5.
+- End-to-end run 20261221T235832Z-d48adbaa58074564ab5360c14c859f72 (exit 0)
+  remains valid: revision 3 did not change the runner, the image, the reference
+  or the benign fixtures.
+- G5 run 20261221T234427Z-c15c00e79ce748e38ef26cadce0c09e9: PASS 142/142,
+  recorded in `G5_RECORDED` (MB-M5H-001, commit 8c48365).
+- M5h: COMPLETE, 2026-12-22.
+- Next: M5i:
+  - independent review (advisor audit only with user approval);
+  - ledger closure;
+  - verbatim `docs/reports/M5-implementation.md`.
