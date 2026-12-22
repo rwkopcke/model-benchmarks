@@ -12,7 +12,7 @@
 | M2 | COMPLETE | M2a–M2d accepted; M2c COMPLETE (verified by M2d; no live evidence); M2d / MB-M2D-001 COMPLETE; M2e / MB-M2E-001 COMPLETE — PASS (controlled OpenRouter live validation). Detailed historical checkpoints are preserved below. The standing autonomy extension through M2e is exhausted; M3+ remain PENDING and require new user authorization. |
 | M3 | COMPLETE | Independent B1 r1 numerical acceptance suite; frozen manifest SHA-256 `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`; checkpoints `895ceda`, `8b35fce`. See "M3 — B1 r1 independent numerical acceptance suite" below. M4 authorized under MB-M4-AUTH-001; M5+ require new user authorization. |
 | M4 | COMPLETE | Restricted execution environment and safety validation. Real-runtime self-test PASS 53/53 (run 20261220T021319Z UTC); accepted by orchestrator; see "M4 — Restricted candidate-execution environment" below and docs/reports/M4-implementation.md. |
-| M5 | IN PROGRESS | Candidate execution and external judgment. Plan docs/reports/M5-plan.md (decisions D1–D9 approved 2026-12-19); authorized under MB-M5-AUTH-001 (2026-12-19). |
+| M5 | COMPLETE | Candidate execution and external judgment. Container G5 PASS 142/142 (run 20261221T234427Z UTC); adversarial revision 3 13 DEFENDED / 7 LAYERED / 1 RESIDUAL; end-to-end OK; advisor audit ACCEPTABLE. Accepted by orchestrator 2026-12-22; see "M5 — Candidate execution and external judgment" below and docs/reports/M5-implementation.md. |
 | M6 | PENDING | Controlled correction workflow and cost measurement. |
 | M7 | PENDING | Comparative reporting. |
 | M8 | PENDING | Freeze B1 and establish fresh Ergo baseline. |
@@ -5490,3 +5490,41 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 - MB-M5I-001: COMPLETE, accepted by the orchestrator 2026-12-22.
 - Next: the user-run advisor audit, then routing of the audit findings, ledger
   closure and verbatim `docs/reports/M5-implementation.md`.
+
+### M5i — advisor audit and M5 closure (2026-12-22)
+
+- Correction to the M5i entry above: after the user's commit 5ac2270 and an
+  OpenCode restart, the orchestrator launched the advisor directly. The user did
+  not run it in a separate session.
+- **MB-M5I-AUDIT-001** (advisor, configured `anthropic-direct/claude-fable-5-2`;
+  runtime not verified): verdict ACCEPTABLE, no blocking findings. The audit
+  was read-only at HEAD 5ac2270; the advisor ran no commands, tests or
+  containers. Dispositions:
+  - N1 (PID 1 stdio may be reachable by a same-uid candidate): fixed by a
+    disclosure, MB-M5I-002 (junior-coder, configured
+    `openrouter-direct/amazon/ergo-1.0`; runtime not verified),
+    `docs/architecture.md:1963–1970`. Worst case is `runner_disrupted` FAIL of
+    the candidate's own trial; no false PASS or halt.
+  - N2 (the recorded runner hash is an echo of the host literal): resolved by
+    user-run git evidence. `git diff --stat 8c48365^ 5ac2270 --
+    src/model_benchmarks/b1_runner_source.py src/model_benchmarks/sandbox.py`
+    printed nothing. `git diff 8c48365^ 5ac2270 --
+    src/model_benchmarks/b1_execute.py` showed only `import hashlib`, the
+    `G5_RECORDED` literal and the runner-pin check; the envelope line is
+    unchanged. The recorded container evidence stands.
+  - N3 (judge fails open on out-of-vocabulary hidden fields): deferred. Any
+    fix requires a judge-version bump.
+  - N4 (`assert` in `_assert_no_forbidden_keys`, `b1_execute.py:98–105`):
+    deferred to the next routine change to that file.
+  - N5 (replay proves internal consistency, not freshness): disclosed in
+    `docs/reports/M5-implementation.md`.
+  - Proposal for M6/M7: record the harness commit in each evidence record.
+- Carried forward as a binding M7 requirement: a result flagged for review
+  cannot be published, reported or compared until a human review record exists.
+- Time base: ledger dates use 2026-12-22; evidence directory names use UTC.
+- Verification: documentation-only changes since the gate at 5ac2270
+  (3782 passed); the gate was not rerun (NOT RUN, not required for
+  documentation-only changes).
+- M5i: COMPLETE. M5: COMPLETE, accepted by the orchestrator 2026-12-22.
+- Next: user commit of the M5 closure; review of the global and project
+  `opencode.jsonc` files with the user. M6 requires new user authorization.

@@ -1960,6 +1960,14 @@ any material given to a candidate.
   - (2) only the parent assigns the kinds other than return and raise;
   - `PR_SET_DUMPABLE=0` prevents the child from reading the parent's memory or
     writing to its fds.
+    - Scope (advisor audit N1, 2026-12-22): `PR_SET_DUMPABLE=0` is applied
+      only to the runner process. PID 1 (Docker `--init`, docker-init) runs
+      under the same uid and is not hardened, so a candidate might reach the
+      shared container stdout through `/proc/1/fd/1`. This path is untested
+      and is accepted as a same-uid residual. Its bounded effect: a forged
+      record lacks the parent-held nonce and the parent always appends its own
+      envelope, so the worst outcome is `runner_disrupted` FAIL of the
+      candidate's own trial, never a false PASS or a halt.
 - Time is the only judged property that has no honest equivalent. It is
   protected by (1) and by the host run limit; D6 makes exceeding that limit a
   FAIL.
