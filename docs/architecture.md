@@ -292,13 +292,13 @@ in the provider reference.
 
 | ID | Approved decision |
 | --- | --- |
-| D1 | Exactly the frozen assignment text in one user message; no system prompt, agent instructions, repository context, tools, hidden tests or expected answers. |
+| D1 | Exactly the frozen assignment text in one user message; no system prompt, agent instructions, repository context, tools, hidden tests or expected answers. Amended by M6 D2: correction requests are a continued conversation (see M6 section); the initial request is unchanged. |
 | D2 | One versioned exchange artifact per request, linked by `Attempt.raw_response` or `failure.evidence_sha256`; distinguish request, received bytes and normalization. Fidelity is EXACT/REDACTED/TRUNCATED/WITHHELD/ABSENT; Base64 is allowed; hashes cover retained bytes, never a claimed unchanged original after transformation. Prefer withholding credential-bearing bodies (N16 requires it). |
 | D3 | No M1 schema change. Keep requested configuration, reported model, reported inference provider and generation id separate; provider reports are not independently verified identity; `runtime_model` stays UNAVAILABLE without sufficient independent verification. |
 | D4 | Non-streaming; at most one HTTP request per invocation; no automatic client retries. Provider-side routing/failover is distinct from client retry. |
 | D5 | Compare exact id / documented equivalent alias or version / different or unfamiliar / missing (A6 names these exact/recognized_alias/mismatch/unavailable). Preserve mismatches and flag unresolved comparability; not automatically a transport failure. Eligibility is M5–M8. |
 | D6 | Treat `usage.cost` as reported USD subject to confirming semantics; parse original JSON numeric text directly to Decimal. Reported, estimated, unavailable and independently reconciled are distinct; reconciliation is M6. |
-| D7 | Record completed, empty, output-limited, filtered, refusal and infrastructure outcomes separately. Correction consumption is M5/M6; model-specific output limits are allowed but frozen before each experiment. |
+| D7 | Record completed, empty, output-limited, filtered, refusal and infrastructure outcomes separately. Correction consumption is M5/M6; model-specific output limits are allowed but frozen before each experiment. Correction consumption resolved by M6 D4. |
 | D8 | Request 1 MiB, successful body 4 MiB, error body 64 KiB; connect 10 s, inactivity 300 s, overall target 600 s; output ≤32768; M1 limits unchanged. Cap blocking timeouts by remaining time; account for DNS/TLS/headers/slow-drip; no unenforceable hard-bound claim. A5/N14 refine this. |
 | D9 | Support provider selection/fallback/data-collection/ZDR controls, never alternative-model fallback; preserve reported provider. Formal routing/privacy policy freezes by M8. |
 | D10 | No live validation now. Separately authorized M2e: ≤3 sequential requests, stop after first fully successful exchange; limited credit is a safeguard, not a guaranteed ceiling. |
@@ -1359,13 +1359,16 @@ uv run --locked --no-sync --offline pytest -q
 
 ### Deferred decisions and open items
 
-- M5/M6: correction consumption for empty/length/filtered responses; M5–M8:
-  experimental eligibility of identity mismatches.
-- M6: billing reconciliation, generation-stats lookup, cap on HARNESS_ERROR
-  reruns; M5: Retry-After/backoff and open-trial recovery after a halt.
-- M8: freeze final routing/privacy/comparison conditions before comparative
-  trials; deferred sampling parameters (top_k/min_p/top_a, penalties, stop,
-  provider.quantizations), streaming and estimated costs with frozen pricing.
+- Resolved (M6 D4): correction consumption for empty/length/filtered
+  responses; M5–M8: experimental eligibility of identity mismatches.
+- M6: billing reconciliation mechanism and offline generation-stats parser
+  (live lookup needs separate authorization), cap on HARNESS_ERROR reruns
+  (M6 D5), and the estimated-cost mechanism with the pricing-file format
+  (M6 D6); M5: Retry-After/backoff and open-trial recovery after a halt.
+- M8: before comparative trials, freeze final routing/privacy/comparison
+  conditions and the actual pricing file(s) used for estimated costs;
+  deferred sampling parameters (top_k/min_p/top_a, penalties, stop,
+  provider.quantizations) and streaming.
 - M7: reconsider `EvidenceStatus.REPORTED`/schema v2 for runtime_model, not M2.
 - M2b-2: numeric A7 bound to be proposed and approved; certificate production
   and loopback setup decision before work; demonstrate SSL watchdog behavior.
@@ -1981,3 +1984,99 @@ any material given to a candidate.
     `--user 0:0`;
   - an updated inspect comparison and M4 self-test;
   - new user approval.
+
+## M6 controlled correction workflow and cost measurement
+
+Approved under MB-M6-AUTH-001 (decisions D1–D11, `docs/reports/M6-plan.md`,
+user approval 2026-12-22). M4 limits, container policy, image, profile and
+`RUNNER_SOURCE` are unchanged, so recorded G5 stays valid. Fully offline: only
+recorded, synthetic or scripted-simulated responses are used.
+
+### Decisions (binding)
+
+| ID | Decision |
+|---|---|
+| D1 | L2 feedback. Public requirement groups G1–G8 with failed counts and distinct failure kinds, from closed vocabularies, rendered by a pure function. Policy file `benchmarks/b1/r1/correction-feedback.md` pinned as `B1_R1_FEEDBACK_SHA256`. Mapping and forbidden content are in `b1-acceptance.md` §12. |
+| D2 | A correction request is a continued conversation: `[user: assignment, assistant: answer 0, user: feedback 1, (assistant: answer 1, user: feedback 2)]`. No system prompt. Prior answers are the exact normalized answer; reasoning is never re-sent. A null answer becomes P01 and an answer over 262144 bytes becomes P02. Every turn is secret-scanned before sending. The 1 MiB request limit is unchanged. **Amends M2 D1** for correction requests only; initial requests stay byte-identical. |
+| D3 | Attempt PASS (including with a review hold) → trial PASSED. Candidate FAIL (judged FAIL, no code, R9 violation, `runner_disrupted`, `memory_limit`, D4 class) → correction if k < 2, otherwise FAILED. Harness error or NOT_EVALUATED → ABORTED (INFRASTRUCTURE_FAILURE); earlier attempts and first-attempt success are kept; halt per D6. A credential-like candidate source → ABORTED, NOT_EVALUATED, review hold, no correction or rerun. M5 pilot closure is not used. The trial review hold is set if any attempt is flagged. |
+| D4 | `empty_answer`, `output_limited` (never treated as code, A5), `filtered`, `refusal` and `unexpected_tool_calls` are candidate FAILs that consume a correction (no-code code `response_<class>`). `indeterminate` is a harness error (N12). Output limits are frozen per experiment. |
+| D5 | A harness-error rerun is a new operator-initiated trial starting at attempt 0. At most 2 reruns per slot; after that the slot is unrunnable and escalated. Tokens and cost of aborted trials are reported as harness overhead. M7 reports abort counts per model. |
+| D6 | Per attempt: `actual` = REPORTED or UNAVAILABLE (reported 0 stays REPORTED 0). `estimated` = exact Decimal from a frozen pricing file, or UNAVAILABLE. Totals per attempt, per trial and to first PASS: UNAVAILABLE if any part is unavailable, with an optional labelled `known_partial_sum`. Budget guard for later live use: an unavailable-cost attempt is charged at its worst case. |
+| D7 | Reconciliation records `cost_reconciliation` v1 go in append-only `results/cost-reconciliation/`, never inside trials. Status is `equal`/`differs`/`unavailable` with an exact difference. The label is "provider-reconciled", not "billed". Offline parser and fixtures only. |
+| D8 | Trial `SCHEMA_VERSION` 1 unchanged. `b1_trial_artifacts` manifest v2 (per-attempt entries; `response_form` `text` or `exchange`); v1 still readable. New record types `b1_correction_feedback` v1 and `cost_reconciliation` v1. Exchange `/2` only if M6c shows `/1` cannot carry the conversation hash. `environment.tools` records `b1_correction_protocol=b1_correction_v1` and `b1_feedback_sha256`. Benchmark fingerprint and r1 hidden files unchanged. |
+| D9 | Candidate pytest tests are not executed; `tests_present` stays a rubric fact. |
+| D10 | No live calls. A live correction and reconciliation pilot needs MB-M6-LIVE-001 (model, budget cap, outer supervisor, credential handling). |
+| D11 | Carry-overs in M6b: N4 explicit raise; `harness_git_commit` and `harness_git_tree_state` in `environment.tools`; N3 load-time hidden-asset vocabulary check (`JUDGE_VERSION` stays 2; `_verdict` hardening and version 3 deferred to the M8 freeze). The review-record schema stays in M7; M6 produces no publication, report or comparison output. N5 unchanged: replay checks consistency, not freshness. |
+
+### Modules
+
+| Module | Role |
+|---|---|
+| `b1_feedback.py` | Pure feedback builder and renderer; policy-hash check. |
+| `costing.py` | Pricing loader and validator; exact estimates; totals; budget guard; reconciliation schema and offline parser. |
+| `b1_correction.py` | Controller: adapter → extract → execute → judge → feedback, attempts 0–2, D3/D4, manifest v2. Depends only on the `ModelAdapter` protocol. |
+| `provenance.py` | Harness commit and tree state: fixed-argument git, no shell, timeout, scrubbed environment. |
+
+### Pricing: M6/M8 split
+
+M6 builds the estimate mechanism and the pricing-file format (below). M8
+freezes the actual pricing file(s) used in comparative trials. Prices are
+supplied or approved by the user from public pages. Agents may read public
+pages but make no API calls.
+
+### Pricing file format (`benchmarks/pricing/<pricing_id>.json`, schema v1)
+
+The file is strict canonical JSON. Its bytes must equal
+`jsonio.dumps_pretty(loads_strict(bytes))`. Duplicate keys, unknown or
+missing fields, and JSON numbers in price fields are rejected.
+
+Top level:
+
+| Field | Type and rule |
+|---|---|
+| `record_type` | `"pricing_reference"` |
+| `schema_version` | `1` |
+| `pricing_id` | `^[a-z0-9][a-z0-9._-]{0,59}-v[1-9][0-9]{0,2}$`; the file name must be `<pricing_id>.json` |
+| `version` | int ≥ 1, equal to the `-v<N>` suffix |
+| `currency` | `"USD"` |
+| `unit` | `"per_million_tokens"` |
+| `retrieved_at` | `jsonio` UTC timestamp, `YYYY-MM-DDTHH:MM:SS.ffffffZ` |
+| `source_url` | `https://` URL, ≤ 2048 chars, no credentials or query secrets |
+| `entries` | non-empty list sorted by (adapter, requested_model, routed_provider); the key triple must be unique |
+
+Each entry:
+
+| Field | Type and rule |
+|---|---|
+| `adapter` | adapter id, for example `"openrouter"` (`OpenRouterAdapter.adapter_id`) |
+| `requested_model` | exact requested model slug |
+| `routed_provider` | exact provider name as reported in the exchange identity |
+| `input`, `output` | price string |
+| `cache_read` | price string or `null` |
+| `source_url` | as above; may differ from the top-level URL |
+
+**Price string.** `^(0|[1-9][0-9]{0,5})(\.[0-9]{1,12})?$`:
+- no sign, exponent, whitespace or leading zeros;
+- at most 6 integer and 12 fractional digits;
+- decoded with `jsonio.decode_decimal`.
+
+"0" is allowed and gives ESTIMATED 0.
+
+**Matching.** The entry must match (adapter, requested model, reported
+provider) exactly. If the reported provider is unavailable or no entry
+matches, the estimate is UNAVAILABLE with a reason. There is no fallback to
+another entry.
+
+**Formula.** estimate = ((input − cached) × p_in + cached × p_cache +
+output × p_out) / 10^6.
+- Computed in a local Decimal context with precision ≥ 60 and `Inexact`
+  trapped.
+- Stored without rounding; at most 18 fractional digits by construction.
+- Reasoning tokens are part of output and are not added again.
+- UNAVAILABLE if any token count is unavailable, or if cached > 0 and
+  `cache_read` is null.
+
+**Reference.** `CostRecord.pricing_reference` =
+`"<pricing_id>@sha256:<64 lowercase hex of the exact file bytes>"`. Loading
+verifies the hash. A referenced file is immutable; a price change needs a new
+`version` and `pricing_id`.

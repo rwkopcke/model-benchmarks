@@ -950,3 +950,189 @@ If M5h calibration changes a stated limit before the first comparative trial,
 the file is edited, re-hashed and re-recorded. After the first comparative
 trial, any change requires r2. The hidden manifest is unaffected: §7 lists
 only the two hidden files.
+
+## 12. M6 correction feedback policy (r1, protocol `b1_correction_v1`)
+
+Host-only specification. The public text lives in
+`benchmarks/b1/r1/correction-feedback.md` (the "policy file"). This section
+gives the non-public mapping onto that text by sentence ID. This section adds
+no hidden case data.
+
+### 12.1 Builder (`src/model_benchmarks/b1_feedback.py`, M6d)
+
+A pure, deterministic function of:
+
+- `k` ∈ {1, 2}: the correction round being requested;
+- the attempt's `ResponseClassification`;
+- the extraction `no_code_reason`;
+- the `B1ExecutionOutcome.d6_class` and the R9 status;
+- for valid v2 runs: the `b1_judge_report` `per_case` entries (class,
+  verdict, reason), plus the validated outcome-set bytes. The outcome-set bytes
+  are needed for `phase` and `cause` of `crash` outcomes. Their SHA-256 must
+  equal `outcome_set_sha256`.
+
+Output: a structured feedback record (§12.8) and the rendered UTF-8 (ASCII)
+bytes. The builder does no I/O apart from the §12.9 policy-file hash check.
+
+### 12.2 Attempt classification (first match)
+
+1. Classification ≠ `completed` → form (b), using §12.5. `indeterminate` is
+   not a candidate failure: the builder raises, and the result is a harness
+   error (N12).
+2. `no_code_reason` set → form (c), using §12.5.
+3. `d6_class` ∈ {`memory_limit`, `runner_disrupted`} → form (d).
+4. `d6_class` = `valid_v2`, and the verification outcome is FAIL → form (a).
+5. Anything else raises. No feedback is produced in any of these cases:
+   - PASS, including PASS with a review hold;
+   - `candidate_credential_pattern`;
+   - any harness or infrastructure `d6_class`.
+
+L01 is appended in forms (a) and (d) iff the R9 status is `violation`. Form
+(a) with passed = 142 and an R9 violation has no group block.
+
+### 12.3 Class → group (exhaustive; an unknown class raises)
+
+| Group | Classes |
+|---|---|
+| G1 | ORD, DEF, KW |
+| G2 | ZERO |
+| G3 | ANN |
+| G4 | SMALL, CANC, SUB, NB |
+| G5 | LARGEN, LIMIT |
+| G6 | BIG, NEAROV |
+| G7 | OVF |
+| G8 | INVR, INVT, INVN |
+
+### 12.4 Judge `Reason` → kind (`b1_judge.Reason`, judge version 2)
+
+| Reason | Kind |
+|---|---|
+| TIMEOUT (phase load or call) | K01 |
+| BUDGET_EXHAUSTED | K01 |
+| CRASH, phase `load`, cause `load_error` or `child_exited` | K02 |
+| CRASH, cause `respawn_limit` (recorded as phase `load`) | K03 |
+| CRASH, phase `call` | K03 |
+| PROTOCOL_VIOLATION (either phase, any cause) | K03 |
+| EXPECTED_VALUE_GOT_EXCEPTION | K04 |
+| WRONG_RETURN_TYPE | K05 |
+| NONFINITE_RETURN | K06 |
+| ZERO_FOR_NONZERO | K07 |
+| SIGN_ERROR | K08 |
+| NOT_EXACT, ULP_EXCEEDED | K09 (merged so the tolerance policy is not revealed) |
+| EXPECTED_VALUE_ERROR_GOT_RETURN | K10 |
+| EXPECTED_OVERFLOW_GOT_RETURN | K11 |
+| WRONG_EXCEPTION_TYPE | K12 |
+| OK | not rendered (PASS); OK on a FAIL verdict raises |
+| MISSING_OUTCOME, NOT_RUN | raise (impossible in valid v2, §11.3) |
+
+Every member of `Reason` appears in this table.
+
+### 12.5 Attempt-level codes → sentences
+
+| Source | Code | ID |
+|---|---|---|
+| `adapter.ResponseClassification` | `empty_answer` | R01 |
+| | `output_limited` | R02 |
+| | `filtered` | R03 |
+| | `refusal` | R04 |
+| | `unexpected_tool_calls` | R05 |
+| | `completed` | not an attempt-level sentence; continue with §12.2 step 2 |
+| | `indeterminate` | raise (harness error) |
+| `b1_extract` `no_code_reason` | `response_not_utf8` | N01 |
+| | `response_too_large` | N02 |
+| | `unclosed_fence` | N03 |
+| | `no_python_block` | N04 |
+| | `multiple_python_blocks` | N05 |
+| | `empty_module` | N06 |
+| | `module_too_large` | N07 |
+| `B1ExecutionOutcome.d6_class` | `memory_limit` | X01 |
+| | `runner_disrupted` | X02 |
+| Finding | `r9_non_stdlib_import` | L01 |
+
+For each D4 response class, M6f records a no-code code `response_<class>`
+(for example `response_output_limited`). An unknown code in any column raises.
+
+### 12.6 Rendering
+
+- Rendering follows policy file §3 exactly.
+- Groups appear in G1…G8 order. Kinds appear as a set of distinct IDs in
+  K01…K12 order.
+- `n` is the count of FAIL verdicts in the group. `p` = `counts.passed`.
+- The builder checks that `p` + the sum of all `n` = 142, and raises
+  otherwise.
+
+**Decision on several kinds per group.** A group lists its distinct kinds with
+no per-kind counts. Reasons:
+- The kind tells the model what to fix. A per-kind count adds little that is
+  actionable.
+- Per-kind counts would add probing bits about the hidden distribution.
+
+**Size bound.** The worst case (8 groups × 12 kinds) is about 4.5 KB. M6d
+asserts at most 8192 bytes, which keeps the M6c 1 MiB request budget valid.
+
+**Implementation.** Sentence constants live in `b1_feedback.py`. Tests assert:
+- every constant appears verbatim in the policy file;
+- both §8 examples are reproduced byte for byte from synthetic inputs.
+
+### 12.7 Forbidden content (tested, M6d)
+
+Rendered feedback and the structured record never contain:
+- case IDs or class names;
+- inputs, call forms, expected `rounded_hex` or `reference_decimal`, `d`
+  values, tolerances or the ULP policy;
+- per-group or per-class totals;
+- the 16 s runner budget or any other unpublished runner limit;
+- runner diagnostics (`stderr_head`, notes, causes);
+- candidate-produced strings (`type_name`, `exception_type`, stdout);
+- tamper-scan flags other than the R9 violation itself;
+- review-hold status;
+- model, provider or cost information.
+
+The only variable content is `k`, `p`, the `n` values, and IDs from the closed
+sets above.
+
+### 12.8 Structured record `b1_correction_feedback` v1
+
+M6d finalises the field names. Content is limited to:
+- `record_type`, `schema_version`;
+- `policy_sha256` (= `B1_R1_FEEDBACK_SHA256`);
+- `protocol` (`b1_correction_v1`), `correction_round` (k);
+- `form` ∈ {`judged`, `response`, `no_code`, `run_failed`};
+- `passed` (int or null), `total` (142);
+- `groups`: a list of `{group, failed, kinds}`;
+- `attempt_sentence` (ID or null), `r9_violation` (bool);
+- `rendered_sha256`, `rendered_bytes`.
+
+It is stored as an artifact of kind `CORRECTION_FEEDBACK` before the
+correction attempt starts.
+
+### 12.9 Hash pinning and versioning
+
+- After user text review, the SHA-256 and byte count of the policy file's
+  exact bytes are recorded in the ledger and pinned as
+  `B1_R1_FEEDBACK_SHA256` in `b1_feedback.py`.
+- The hash is verified before every rendering. A mismatch is a harness error
+  and halts the series.
+- New trials record `b1_correction_protocol=b1_correction_v1` and
+  `b1_feedback_sha256` in `environment.tools`.
+- Before the first comparative trial, edits are allowed with re-review,
+  re-hashing and re-recording.
+- After the first comparative trial, any change to text, mapping, order or
+  rules requires correction protocol v2. Comparisons are made only within one
+  protocol version.
+- Hidden r1 files and the benchmark fingerprint are unaffected.
+
+### 12.10 Leakage summary
+
+The candidate learns:
+- which public requirement groups fail, and how many hidden cases fail in each
+  group;
+- coarse failure kinds;
+- the suite size of 142 (accepted at L1).
+
+The candidate never learns case identities, inputs or expected values, so it
+cannot hard-code answers. Comparing counts across the two rounds gives a few
+bits per group. This residual is accepted (M6 D1).
+
+The fixed placeholders P01 and P02 replace null or oversized prior answers
+(M6 D2). The placeholders disclose nothing beyond the public limit.

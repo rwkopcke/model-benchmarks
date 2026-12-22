@@ -5578,7 +5578,7 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 
 | Task | Deliverable | Role | Status |
 |---|---|---|---|
-| M6a | Spec freeze: architecture M6 section, b1-acceptance §12, public correction-feedback file (user text review), pricing-file format | junior-coder | PENDING |
+| M6a | Spec freeze: architecture M6 section, b1-acceptance §12, public correction-feedback file (user text review), pricing-file format | junior-coder | COMPLETE |
 | M6b | Carry-overs N4, provenance, N3 asset check | junior-coder | PENDING |
 | M6c | Conversation requests in adapter | senior-coder | PENDING |
 | M6d | `b1_feedback.py` + tester leakage tests | junior-coder | PENDING |
@@ -5589,3 +5589,20 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
 | M6i | Closing review, ledger, M6-implementation report | tester / junior-coder | PENDING |
 
 Next: M6a.
+
+### MB-M6A — spec freeze (2026-12-22)
+
+Status: **COMPLETE**; texts user-approved 2026-12-22 ("Approve M6a texts as recommended"); accepted by orchestrator.
+
+- Drafting: planner (MB-M6A-001), configured `anthropic-direct/claude-opus-5-5`, no override; runtime model not verified. Read-only.
+- Writing: junior-coder (MB-M6A-002, MB-M6A-003), configured `openrouter-direct/amazon/ergo-1.0`, no override; runtime model not verified.
+- Changed files:
+  - `docs/architecture.md`: M2 D1 and D7 rows annotated (M6 D2, M6 D4); deferred-items bullets updated (M6/M8 pricing split); new section "M6 controlled correction workflow and cost measurement" with D1–D11, modules and the pricing file format.
+  - `docs/b1-acceptance.md`: new §12 (M6 correction feedback policy: class→group mapping, reason→kind mapping, attempt-level codes, rendering, forbidden content, structured record, hash pinning, leakage summary).
+  - `benchmarks/b1/r1/correction-feedback.md` (new, public policy file, version 1).
+  - `benchmarks/pricing/README.md` (new; illustrative example only, no real price file).
+  - `opencode.jsonc` (user-applied, backup `~/opencode.jsonc.model-benchmarks.bak-2026-12-22d`): M6 edit allows — junior-coder: correction-feedback file, `benchmarks/pricing/*`, `provenance.py`, `costing.py` and their tests/fixtures; senior-coder: `adapter.py`, `openrouter.py`, `simulation.py`, `exchange.py`, new `tests/test_conversation*.py`; tester: `tests/test_m6_independent*.py`. User check: 13 matching rules.
+- Feedback policy pin (user-computed with `shasum -a 256` and `wc -c`): SHA-256 `3b24b1ff8fd066dc7daeed9ccc6360a094b2b13ab7f765b47cd32c67f3dcdfda`, 7899 bytes. To be pinned as `B1_R1_FEEDBACK_SHA256` in `b1_feedback.py` (M6d). Only non-ASCII character in the file: `§` (5 occurrences); rendered feedback is ASCII.
+- Plan refinements recorded in the spec: `respawn_limit` crashes map to "execution disrupted" (K03); the feedback builder also reads the validated outcome-set bytes for crash phase/cause; the $0.09/$0.30 reference is the M2e mistral-small-3.2/Parasail price, not an Ergo price.
+- Verification: NOT RUN, not required (documentation and configuration only; no test reads these documents).
+- Next: M6b (carry-overs N4, provenance, N3 asset check).

@@ -249,6 +249,13 @@
         { "action": "edit", "resource": "tests/test_b1_*.py", "effect": "allow" },
         { "action": "edit", "resource": "tests/fixtures/b1/*", "effect": "allow" },
         { "action": "edit", "resource": "tests/test_b1_acceptance_controls.py", "effect": "deny" },
+        { "action": "edit", "resource": "benchmarks/b1/r1/correction-feedback.md", "effect": "allow" },
+        { "action": "edit", "resource": "benchmarks/pricing/*", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/provenance.py", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/costing.py", "effect": "allow" },
+        { "action": "edit", "resource": "tests/test_provenance.py", "effect": "allow" },
+        { "action": "edit", "resource": "tests/test_costing*.py", "effect": "allow" },
+        { "action": "edit", "resource": "tests/fixtures/costing/*", "effect": "allow" },
         { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format .", "effect": "allow" },
         {
           "action": "subagent",
@@ -762,6 +769,11 @@
         { "action": "edit", "resource": "tests/test_b1_*.py", "effect": "allow" },
         { "action": "edit", "resource": "tests/fixtures/b1/*", "effect": "allow" },
         { "action": "edit", "resource": "tests/test_b1_acceptance_controls.py", "effect": "deny" },
+        { "action": "edit", "resource": "src/model_benchmarks/adapter.py", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/openrouter.py", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/simulation.py", "effect": "allow" },
+        { "action": "edit", "resource": "src/model_benchmarks/exchange.py", "effect": "allow" },
+        { "action": "edit", "resource": "tests/test_conversation*.py", "effect": "allow" },
         { "action": "shell", "resource": "uv run --locked --no-sync --offline ruff format .", "effect": "allow" },
         {
           "action": "subagent",
@@ -998,6 +1010,7 @@
           "resource": "*",
           "effect": "deny"
         },
+        { "action": "edit", "resource": "tests/test_m6_independent*.py", "effect": "allow" },
         {
           "action": "subagent",
           "resource": "*",
