@@ -246,8 +246,9 @@ implementation verification gate.
 
 ## Standing development authorization (M5)
 
-- Approved by the user under MB-M5-AUTH-001 on 2026-12-19.
-  MB-M4-AUTH-001 is exhausted on M4 acceptance.
+- Approved by the user under MB-M5-AUTH-001 on 2026-12-19; exhausted on M5
+  acceptance (superseded by MB-M6-AUTH-001). MB-M4-AUTH-001 is exhausted on
+  M4 acceptance.
 - Scope: sequential development of M5a–M5i (B1 candidate execution and
   external judgment) under the design and decisions D1–D9 in
   `docs/reports/M5-plan.md`: hash-pinned standard-library trusted runner as
@@ -271,6 +272,46 @@ implementation verification gate.
   enter containers; no candidate code runs on the host; adversarial fixtures
   run only in the container; if container G5 fails, work stops and is
   escalated to the user.
+
+## Standing development authorization (M6)
+
+- Approved by the user under MB-M6-AUTH-001 on 2026-12-22. MB-M5-AUTH-001 is
+  exhausted on M5 acceptance.
+- Scope: sequential development of M6a–M6i (B1 controlled correction workflow
+  and cost measurement) under decisions D1–D11 in
+  `docs/reports/M6-plan.md`: L2 standardized feedback by public requirement
+  group from closed vocabularies, frozen as a hash-pinned public r1 file
+  after user text review; continued-conversation correction requests
+  (amending M2 D1) with prior answers verbatim, placeholders for null or
+  oversized answers, and every turn secret-scanned; at most two corrections
+  with the D3/D4 termination rules; harness-error reruns as new
+  operator-initiated trials (at most 2 per slot) with overhead reported
+  separately; exact-Decimal estimated cost from a user-approved frozen
+  pricing reference; unavailable values propagated, never zero;
+  reconciliation records stored separately from trials; trial schema v1
+  unchanged, manifest v2, new record types versioned; M5 records still
+  replayable; carry-overs N4, harness commit and the N3 load-time asset
+  check; recorded, synthetic or scripted-simulated model responses only.
+- Excluded: live or external model API calls, including OpenRouter
+  generation-stats lookups; real credentials; executing candidate pytest
+  tests; changes to M4 limits, container policy, image, Colima profile or
+  `RUNNER_SOURCE`; any change to frozen r1 hidden files; a review-record
+  schema and any publication, reporting or comparison output (M7);
+  additional adapters (local, Anthropic); new dependencies or tool-version
+  changes; changes to global or provider configuration; running the
+  real-container integration (the user runs it). A live correction and
+  reconciliation pilot needs separate authorization (MB-M6-LIVE-001)
+  covering model, budget cap, outer supervisor and credential handling.
+- Within that scope the orchestrator has the same powers as under
+  MB-M5-AUTH-001.
+- Conditions: all conditions of MB-M5-AUTH-001 apply. Feedback never contains
+  hidden inputs, expected values, tolerances, case IDs, class names, runner
+  diagnostics, candidate-produced strings or scan flags. Feedback-leakage
+  and cost-numerics tests are independently verified by the tester. The
+  feedback text and the pricing values need user approval before freeze.
+  Expected answers never enter containers. No candidate code runs on the
+  host. If the user-run M6h shows a halt, a false PASS or a replay mismatch,
+  work stops and is escalated.
 
 ## Final report copies
 

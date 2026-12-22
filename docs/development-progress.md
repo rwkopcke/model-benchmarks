@@ -13,7 +13,7 @@
 | M3 | COMPLETE | Independent B1 r1 numerical acceptance suite; frozen manifest SHA-256 `118cb62564ccfdcf3a409a5b51502a162454b37f094dda3f4b93a7c44f86557b`; checkpoints `895ceda`, `8b35fce`. See "M3 — B1 r1 independent numerical acceptance suite" below. M4 authorized under MB-M4-AUTH-001; M5+ require new user authorization. |
 | M4 | COMPLETE | Restricted execution environment and safety validation. Real-runtime self-test PASS 53/53 (run 20261220T021319Z UTC); accepted by orchestrator; see "M4 — Restricted candidate-execution environment" below and docs/reports/M4-implementation.md. |
 | M5 | COMPLETE | Candidate execution and external judgment. Container G5 PASS 142/142 (run 20261221T234427Z UTC); adversarial revision 3 13 DEFENDED / 7 LAYERED / 1 RESIDUAL; end-to-end OK; advisor audit ACCEPTABLE. Accepted by orchestrator 2026-12-22; see "M5 — Candidate execution and external judgment" below and docs/reports/M5-implementation.md. |
-| M6 | PENDING | Controlled correction workflow and cost measurement. |
+| M6 | IN PROGRESS | Controlled correction workflow and cost measurement. Plan MB-M6-SPEC-001 approved 2026-12-22; standing authorization MB-M6-AUTH-001; see "M6 — Controlled correction workflow and cost measurement" below and docs/reports/M6-plan.md. |
 | M7 | PENDING | Comparative reporting. |
 | M8 | PENDING | Freeze B1 and establish fresh Ergo baseline. |
 | M9 | PENDING | OpenCode adapter for repository-based experiments. |
@@ -5551,3 +5551,41 @@ Status: **COMPLETE — PASS**; user-approved 2026-12-16; accepted by orchestrato
   permission entries (ignored).
 - Verification: NOT RUN, not required (documentation and configuration only).
 - Next: user authorization of M6.
+
+## M6 — Controlled correction workflow and cost measurement
+
+### MB-M6-SPEC-001 — plan and approval (2026-12-22)
+
+- Planner: planner, configured `anthropic-direct/claude-opus-5-5`, no override; runtime model not verified. Read-only; no files changed.
+- User approved the plan on 2026-12-22: D1–D11 as recommended; pricing file location `benchmarks/pricing/`. Verbatim copy: `docs/reports/M6-plan.md`.
+- Standing authorization MB-M6-AUTH-001 added to `AGENTS.md`; MB-M5-AUTH-001 marked exhausted.
+- Decisions (summary; binding text in `docs/reports/M6-plan.md`):
+  - D1: L2 feedback — overall pass count plus failure counts by public requirement group G1–G8 with plain failure kinds; never case IDs, inputs, expected values, tolerances, candidate-produced strings or scan flags; deterministic and identical across models.
+  - D2: continued-conversation correction requests (amends M2 D1); prior answers verbatim; placeholders for null or >262144-byte answers; every turn secret-scanned; 1 MiB request limit.
+  - D3: PASS terminal; FAIL → correction while k<2; HARNESS_ERROR/NOT_EVALUATED → ABORTED (first attempt kept); credential-like source → ABORTED with review hold; M5 D5 pilot closure not used; protocol tag `b1_correction_v1`.
+  - D4: EMPTY_ANSWER, OUTPUT_LIMITED, FILTERED, REFUSAL, UNEXPECTED_TOOL_CALLS are candidate FAILs using a correction; INDETERMINATE is a harness error.
+  - D5: reruns are new operator-started trials, at most 2 per slot; aborted-trial cost reported as harness overhead.
+  - D6: actual = REPORTED or UNAVAILABLE; estimated = exact Decimal from a frozen user-approved pricing file referenced as `"<id>@sha256:<hex>"`; UNAVAILABLE propagates; worst-case budget guard. Mechanism built in M6; prices frozen in M8.
+  - D7: reconciliation records in separate store `results/cost-reconciliation/`, labelled "provider-reconciled", offline only.
+  - D8: trial SCHEMA_VERSION stays 1; manifest v2; new types `b1_correction_feedback` v1 and `cost_reconciliation` v1; M5 records still replay; feedback file pinned as `B1_R1_FEEDBACK_SHA256`.
+  - D9: running candidate pytest tests deferred.
+  - D10: no live calls; a later MB-M6-LIVE-001 needs separate approval.
+  - D11: carry-overs in M6b — N4 explicit raise; harness commit and tree state recorded; N3 load-time hidden-asset vocabulary check (`JUDGE_VERSION` stays 2). Review-record schema deferred to M7; N5 replay limits disclosed again.
+- Proposed future milestone M10 "additional adapters" (local models with a `LOCAL_NO_API_CHARGE` cost basis; Haiku). Not M6 scope.
+- Verification: NOT RUN, not required (documentation only).
+
+### M6 task list
+
+| Task | Deliverable | Role | Status |
+|---|---|---|---|
+| M6a | Spec freeze: architecture M6 section, b1-acceptance §12, public correction-feedback file (user text review), pricing-file format | junior-coder | PENDING |
+| M6b | Carry-overs N4, provenance, N3 asset check | junior-coder | PENDING |
+| M6c | Conversation requests in adapter | senior-coder | PENDING |
+| M6d | `b1_feedback.py` + tester leakage tests | junior-coder | PENDING |
+| M6e | `costing.py` + tester numerics | junior-coder | PENDING |
+| M6f | `b1_correction.py` controller | senior-coder | PENDING |
+| M6g | Replay v2 | junior-coder | PENDING |
+| M6h | User-run `b1_integration --correction-e2e` | junior-coder; user runs | PENDING |
+| M6i | Closing review, ledger, M6-implementation report | tester / junior-coder | PENDING |
+
+Next: M6a.
