@@ -512,11 +512,6 @@
         },
         {
           "action": "subagent",
-          "resource": "local-explorer",
-          "effect": "allow"
-        },
-        {
-          "action": "subagent",
           "resource": "advisor",
           "effect": "allow"
         }
